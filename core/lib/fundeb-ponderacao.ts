@@ -20,6 +20,7 @@
  * erro se repete a cada exercício até ser corrigido na coleta.
  */
 
+import { ehDistritoFederal } from "./distrito-federal";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -174,7 +175,10 @@ function calcularMedianas(arquivo: ArquivoPonderacao): MedianasNacionais {
   const sharesCreche: number[] = [];
   const coberturasAee: number[] = [];
 
-  for (const registro of Object.values(arquivo.municipios ?? {})) {
+  for (const [codigo, registro] of Object.entries(arquivo.municipios ?? {})) {
+    // A mediana é das redes municipais. O DF está no arquivo (rede distrital,
+    // ver `distrito-federal.ts`), mas não é município e não entra na régua.
+    if (ehDistritoFederal(codigo)) continue;
     let parcial = 0;
     let integral = 0;
     let comEspecial = 0;

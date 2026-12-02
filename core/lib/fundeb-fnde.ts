@@ -1,3 +1,4 @@
+import { CODIGO_IBGE_DF, codigoFndeParaIbge } from "./distrito-federal";
 import { normalizarIBGE } from "@/modules/levantamento-fundeb/utils/calculos";
 import type { ReceitasFundeb } from "@/modules/levantamento-fundeb/types";
 import { readFileSync } from "fs";
@@ -225,17 +226,25 @@ async function fetchPdfText(url: string): Promise<string> {
   return result.text;
 }
 
+const LINHA_DO_DF = /^DF;53;/;
+
 function parseFundebReceitasCsv(csvText: string, sourceLabel: string) {
   const rows = csvText
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => /^[A-Z]{2};\d{7};/.test(line));
+    .filter((line) => /^[A-Z]{2};\d{7};/.test(line) || LINHA_DO_DF.test(line));
 
   const map = new Map<string, FndeFundebReceitas>();
 
   for (const row of rows) {
     const columns = row.split(";").map((value) => value.trim());
-    const [uf, codigoIBGE, municipio, receitaBruta, vAAF, vAAT, vAAR, , total] = columns;
+    const [uf, codigoLinha, nomeLinha, receitaBruta, vAAF, vAAT, vAAR, , total] = columns;
+    // O DF é o único fundo cujo ente é um só: não há município. O FNDE o lista
+    // como "DF;53;GOVERNO DO ESTADO", e sem esta tradução Brasília saía sem
+    // receita nenhuma — o código de 7 dígitos que o resto do sistema usa é 5300108.
+    const doDf = LINHA_DO_DF.test(row);
+    const codigoIBGE = doDf ? CODIGO_IBGE_DF : codigoLinha;
+    const municipio = doDf ? "BRASILIA" : nomeLinha;
 
     if (!codigoIBGE || !municipio) {
       continue;
@@ -448,13 +457,14 @@ function parseHabilitacaoCsv(csvText: string) {
   const rows = csvText
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => /^[A-Z]{2};.+;\d{7};/.test(line));
+    .filter((line) => /^[A-Z]{2};.+;\d{7};/.test(line) || /^DF;[^;]+;53;/.test(line));
 
   const map = new Map<string, Pick<FndeVaatContext, "habilitacao" | "pendencia">>();
 
   for (const row of rows) {
     const columns = row.split(";").map((value) => value.trim());
-    const [, , codigoIBGE, habilitacao, pendencia] = columns;
+    const [, , codigoLinha, habilitacao, pendencia] = columns;
+    const codigoIBGE = codigoFndeParaIbge(codigoLinha);
 
     if (!codigoIBGE) {
       continue;

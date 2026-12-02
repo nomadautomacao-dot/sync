@@ -33,8 +33,11 @@ export interface ParcelaGanhoFundeb {
   /**
    * `apurado`: sai de fator e valor oficiais sobre a matrícula do próprio
    * município. `referencia`: mediana de outros entes. `cenario`: meta de um ano.
+   * `habilitado`: receita que a rede já conquistou e cujo valor ainda não saiu
+   * — o VAAR do exercício seguinte, entre a portaria de habilitação e a de
+   * estimativas. Entra na receita projetada, não no ganho do trabalho.
    */
-  natureza: "apurado" | "referencia" | "cenario";
+  natureza: "apurado" | "referencia" | "cenario" | "habilitado";
 }
 
 /** Um horizonte do cenário otimista: o total e as parcelas que o somam. */

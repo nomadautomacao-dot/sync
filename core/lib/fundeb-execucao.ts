@@ -1,3 +1,4 @@
+import { idEnteSiconfi } from './distrito-federal';
 import { consultarLista, type FonteColetada } from './public-data-fetch';
 
 export interface ContaRreo { exercicio: number; periodo: number; cod_ibge: number; anexo: string; cod_conta: string; conta: string; coluna: string; valor: number }
@@ -65,7 +66,8 @@ async function consultarPeriodo(codigo: string, ano: number, bimestre: number, a
   }
 }
 
-export async function coletarExecucaoFundeb(codigo: string, ano: number, estimativaAnualFnde: number | null, atualizar = false): Promise<ExecucaoFundeb> {
+export async function coletarExecucaoFundeb(codigoIbge: string, ano: number, estimativaAnualFnde: number | null, atualizar = false): Promise<ExecucaoFundeb> {
+  const codigo = idEnteSiconfi(codigoIbge);
   let atual = vazio(ano), anterior: PeriodoExecucao | null = null;
   try {
     const extrato = await consultarLista<{ exercicio: number; periodo: number; entregavel: string; instituicao: string; data_status: string; status_relatorio: string | null }>(BASE + 'extrato_entregas?' + new URLSearchParams({ id_ente: codigo, an_referencia: String(ano) }), atualizar);
@@ -74,15 +76,15 @@ export async function coletarExecucaoFundeb(codigo: string, ano: number, estimat
       [atual, anterior] = await Promise.all([consultarPeriodo(codigo, ano, entrega.periodo, atualizar), consultarPeriodo(codigo, ano - 1, entrega.periodo, atualizar)]);
       atual.entregueEm = entrega.data_status;
       atual.fontes.push(...extrato.fontes);
-      const uf = UFS[codigo.slice(0, 2)];
+      const uf = UFS[codigoIbge.slice(0, 2)];
       if (uf) {
-        const query = `?@Ano_Consulta=${ano}&@Num_Peri=${entrega.periodo}&@Sig_UF='${uf}'&$filter=COD_MUNI%20eq%20${codigo.slice(0, 6)}&$format=json`;
+        const query = `?@Ano_Consulta=${ano}&@Num_Peri=${entrega.periodo}&@Sig_UF='${uf}'&$filter=COD_MUNI%20eq%20${codigoIbge.slice(0, 6)}&$format=json`;
         const base = 'https://www.fnde.gov.br/olinda-ide/servico/DADOS_ABERTOS_SIOPE/versao/v1/odata/';
         const responses = await Promise.allSettled(['Dados_Gerais_Siope', 'Indicadores_Siope'].map(entity => consultarLista<Record<string, unknown>>(base + entity + '(Ano_Consulta=@Ano_Consulta,Num_Peri=@Num_Peri,Sig_UF=@Sig_UF)' + query, atualizar)));
         for (const [index, response] of responses.entries()) {
           if (response.status === 'rejected') { atual.avisos.push('Consulta SIOPE indisponível; conferir recibos e demonstrativos municipais.'); continue; }
           atual.fontes.push(...response.value.fontes);
-          const records = response.value.itens.filter(r => r.NUM_ANO === ano && r.NUM_PERI === entrega.periodo && String(r.COD_MUNI) === codigo.slice(0, 6) && r.TIPO === 'Municipal');
+          const records = response.value.itens.filter(r => r.NUM_ANO === ano && r.NUM_PERI === entrega.periodo && String(r.COD_MUNI) === codigoIbge.slice(0, 6) && r.TIPO === 'Municipal');
           if (index === 0 && records.length === 1) {
             const r = records[0];
             atual.educacaoSiope = { declaracao: typeof r.DAT_DECL === 'string' ? r.DAT_DECL : null, empenhadas: numeroSiope(r.VL_DESP_EMPE_EDU), liquidadas: numeroSiope(r.VL_DESP_LIQU_EDU), pagas: numeroSiope(r.VL_DESP_PAGA_EDU) };

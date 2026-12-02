@@ -229,13 +229,17 @@ function buildCenarioEstruturacao(
   const global =
     casosGlobal && mecanismo && matriculasMunicipais > 0
       ? (() => {
+          // O ano do contrato vai no melhor ano real de um caso; os dois
+          // seguintes, no ritmo mediano dos casos.
           const porCiclo = casosGlobal.porAno * matriculasMunicipais;
-          const ciclo1 = porCiclo * fracao;
-          const tresCiclos = porCiclo * (fracao + 2);
+          const ciclo1 = casosGlobal.altaPerformance * matriculasMunicipais * fracao;
+          const tresCiclos = ciclo1 + porCiclo * 2;
           const v1 = valorDosEquivalentes(ciclo1, mecanismo);
           const v3 = valorDosEquivalentes(tresCiclos, mecanismo);
           return {
             porAno: casosGlobal.porAno,
+            altaPerformance: casosGlobal.altaPerformance,
+            casoAltaPerformance: casosGlobal.casoAltaPerformance,
             melhorAno: casosGlobal.melhorAno,
             acumulado: casosGlobal.acumulado,
             casos: casosGlobal.casos.map((c) => ({ nome: c.nome, uf: c.uf, ganhoAcumulado: c.ganhoAcumulado, melhorAno: c.melhorAno, transicoes: c.transicoes })),

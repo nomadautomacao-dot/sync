@@ -1,3 +1,4 @@
+import { ehDistritoFederal } from "./distrito-federal";
 import { lerJsonDeDados } from "@/core/lib/dados-arquivo";
 import {
   calcularCronogramaIncremento,
@@ -649,7 +650,8 @@ function buildRelatorioDirigidoBase({
     if (!record) return null;
     const total = record.matriculasMunicipaisTotal ?? null;
     if (total == null) return null;
-    const em = record.ensinoMedioMunicipal ?? 0;
+    // No DF o ensino médio é da rede distrital e o FUNDEB o paga: não sai da conta.
+    const em = ehDistritoFederal(record.codigoIBGE) ? 0 : (record.ensinoMedioMunicipal ?? 0);
     return total - em;
   }
 
@@ -978,7 +980,7 @@ function buildRelatorioDirigidoBase({
     recursosPorAluno: (() => {
       const receita = relatorio.receitas.totalReceitas;
       const matMun = inepRecord?.matriculasMunicipaisTotal ?? 0;
-      const em = inepRecord?.ensinoMedioMunicipal ?? 0;
+      const em = ehDistritoFederal(inepRecord?.codigoIBGE) ? 0 : (inepRecord?.ensinoMedioMunicipal ?? 0);
       const alunosMun = matMun - em;
       if (alunosMun <= 0) return null;
       return {

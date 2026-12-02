@@ -6,6 +6,14 @@ import {
   type LevantamentoTemplateInput,
 } from "@/core/lib/fundeb-levantamento-template";
 import { getSituacaoVaar } from "@/core/lib/fundeb-vaar";
+import { sobrasMunicipais } from "@/core/lib/relatorio-distrito-federal";
+
+/**
+ * A situação de 2026 como era antes de sair a lista de 2027. Os testes que
+ * fixam o texto de "reprovado" usam municípios que entraram na lista de 2027;
+ * sem isto, passariam a testar o caso "conquistado".
+ */
+const semSeguinte = (codigo: string) => ({ ...getSituacaoVaar(codigo, 2026)!, seguinte: null });
 import { getGanhoApurado } from "@/core/lib/fundeb-ganho-apurado";
 import { getPonderacaoMunicipal } from "@/core/lib/fundeb-ponderacao";
 import { getConformidadeSiope } from "@/core/lib/siope-indicadores";
@@ -77,6 +85,36 @@ function gerar(overrides: Partial<LevantamentoTemplateInput> = {}): string {
   return generateLevantamentoHtml({ relatorio: relatorioMinimo(), ...overrides });
 }
 
+describe("template do Levantamento FUNDEB — Distrito Federal", () => {
+  const texto = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ");
+  const doDf = () => {
+    const r = relatorioMinimo();
+    r.identificacao = { ...r.identificacao, municipioNome: "Brasília", uf: "DF", codigoIBGE: "5300108" };
+    return gerar({ relatorio: r });
+  };
+
+  it("não fala em município, prefeitura nem rede municipal sobre Brasília", () => {
+    expect(sobrasMunicipais(texto(doDf()))).toEqual([]);
+    expect(paginas(doDf())).toBe(LEVANTAMENTO_TOTAL_PAGINAS);
+  });
+
+  it("não acusa o DF de não declarar ao SIOPE: a base do sistema é municipal", () => {
+    const t = texto(doDf());
+    expect(t).not.toContain("A ausência de declaração é, em si, um achado");
+    expect(t).toContain("a falta aqui é da base consultada");
+  });
+
+  it("o ensino médio é da rede distrital, e o gestor é o GDF", () => {
+    const t = texto(doDf());
+    expect(t).not.toContain("não compõe o FUNDEB");
+    expect(t).toContain("Governo do Distrito Federal");
+  });
+
+  it("município comum continua com o texto de município", () => {
+    expect(texto(gerar())).toContain("rede municipal");
+  });
+});
+
 describe("template do Levantamento FUNDEB", () => {
   it("respeita o contrato de páginas que o renderer confere", () => {
     expect(paginas(gerar())).toBe(LEVANTAMENTO_TOTAL_PAGINAS);
@@ -85,7 +123,7 @@ describe("template do Levantamento FUNDEB", () => {
   it("mantém a contagem de páginas com o payload completo", () => {
     const html = gerar({
       payload: {
-        relatorio_dirigido_base: { vaar: getSituacaoVaar("3304557") },
+        relatorio_dirigido_base: { vaar: semSeguinte("3304557") },
       } as LevantamentoTemplateInput["payload"],
     });
 
@@ -97,7 +135,7 @@ describe("template do Levantamento FUNDEB", () => {
     // "pode estar ligada às condições de habilitação". Agora ela é nomeada.
     const html = gerar({
       payload: {
-        relatorio_dirigido_base: { vaar: getSituacaoVaar("3304557") },
+        relatorio_dirigido_base: { vaar: semSeguinte("3304557") },
       } as LevantamentoTemplateInput["payload"],
     });
 
@@ -107,10 +145,44 @@ describe("template do Levantamento FUNDEB", () => {
     expect(html).toMatch(/reprovado em 2 condicionalidades/);
   });
 
+  it("não diz reprovado sobre quem já está na lista do exercício seguinte", () => {
+    // Governador Valadares/MG reprovou em I e III em 2026 e está habilitado
+    // para 2027. O relatório dizia "R$ 11,34 mi por ano em jogo".
+    const html = gerar({
+      payload: { relatorio_dirigido_base: { vaar: getSituacaoVaar("3127701", 2026) } } as LevantamentoTemplateInput["payload"],
+    });
+
+    expect(html).toContain("Habilitado ao VAAR 2027");
+    expect(html).toContain("Portaria FNDE nº 1.068/2026");
+    expect(html).toContain("habilitado para 2027");
+    expect(html).not.toContain("Agenda para recuperar a parcela");
+    expect(html).not.toContain("Não habilitado ao VAAR");
+  });
+
+  it("avisa que o VAAR recebido não se repete quando a rede sai da lista", () => {
+    // Jitaúna/BA recebeu em 2026 e ficou fora em 2027 por não evoluir.
+    const html = gerar({
+      payload: { relatorio_dirigido_base: { vaar: getSituacaoVaar("2918308", 2026) } } as LevantamentoTemplateInput["payload"],
+    });
+
+    expect(html).toContain("Fora da lista de habilitados ao VAAR 2027");
+    expect(html).toContain("ficou fora da lista de");
+  });
+
+  it("diz que a rede beneficiária segue habilitada no exercício seguinte", () => {
+    // São Domingos do Maranhão/MA recebeu em 2026 e está na lista de 2027.
+    const html = gerar({
+      payload: { relatorio_dirigido_base: { vaar: getSituacaoVaar("2110708", 2026) } } as LevantamentoTemplateInput["payload"],
+    });
+
+    expect(html).toContain("segue habilitado para 2027");
+    expect(html).toContain("segue na lista de habilitados");
+  });
+
   it("atribui ao estado a reprovação que cascateia, e não ao município", () => {
     const html = gerar({
       payload: {
-        relatorio_dirigido_base: { vaar: getSituacaoVaar("3300100") },
+        relatorio_dirigido_base: { vaar: semSeguinte("3300100") },
       } as LevantamentoTemplateInput["payload"],
     });
 
@@ -121,7 +193,7 @@ describe("template do Levantamento FUNDEB", () => {
   it("mostra o valor recebido para quem é beneficiário", () => {
     const html = gerar({
       payload: {
-        relatorio_dirigido_base: { vaar: getSituacaoVaar("5208707") },
+        relatorio_dirigido_base: { vaar: semSeguinte("5208707") },
       } as LevantamentoTemplateInput["payload"],
     });
 
@@ -583,6 +655,19 @@ describe("a camada da coleta dentro das 17 páginas", () => {
     expect(html).toContain("não é descumprimento");
   });
 
+  it("não faz conta sobre percentual impossível declarado no RREO", () => {
+    // Senhor do Bonfim/BA, RREO do 5º bimestre de 2026: −19,02% em MDE.
+    const intel = inteligencia();
+    intel.financeiro.atual.indicadores[0] = { ...intel.financeiro.atual.indicadores[0], valor: -19.02 };
+    intel.financeiro.atual.indicadores[1] = { ...intel.financeiro.atual.indicadores[1], valor: 72.5 };
+    const html = gerar({ inteligencia: intel });
+
+    expect(html).toContain("Percentual impossível no RREO");
+    expect(html).toContain("−19,02%");
+    expect(html).not.toMatch(/faltam 44/);
+    expect(html).not.toContain("ainda abaixo do mínimo anual");
+  });
+
   it("omite as vinculações do VAAT para quem não recebe VAAT", () => {
     const intel = inteligencia();
     intel.financeiro.atual.indicadores.push({ nome: "capital", valor: 0, unidade: "%", origem: "RREO-Anexo 14", conta: "ComplementacaoDaUniaoAoFUNDEBEmDespesasDeCapital", coluna: "% Aplicado Até o Bimestre" });
@@ -593,7 +678,7 @@ describe("a camada da coleta dentro das 17 páginas", () => {
   it("diz de quanto para quanto caiu o aprendizado que reprova na condicionalidade III", () => {
     const html = gerar({
       inteligencia: inteligencia(),
-      payload: { relatorio_dirigido_base: { vaar: getSituacaoVaar("2930154") } } as LevantamentoTemplateInput["payload"],
+      payload: { relatorio_dirigido_base: { vaar: semSeguinte("2930154") } } as LevantamentoTemplateInput["payload"],
     });
 
     expect(html).toContain("de <b>20,6%</b> para <b>14,6%</b>");
@@ -703,7 +788,7 @@ describe("números que precisam fechar", () => {
 describe("os achados do município no sumário", () => {
   const payload = {
     relatorio_dirigido_base: {
-      vaar: getSituacaoVaar("5220454"),
+      vaar: semSeguinte("5220454"),
       vaat: {
         exercicio: 2026, proprio: 10_511.38, minimo: 10_192.38, complementacao: 0,
         distanciaPercentual: 0, folgaPercentual: 3.13, exercicioBaseReceita: 2024,
@@ -873,7 +958,9 @@ describe("o cenário otimista ao lado do potencial", () => {
     const html = generateLevantamentoHtml({ relatorio: r, payload: { fiscal: { historico_repasses } } as never });
 
     expect(html).toContain("Receita FUNDEB projetada &middot; 2028");
-    expect(html).toContain("Otimista &middot; 2030");
+    // Capa e sumário falam só do ano do contrato (decisão de 2026-11-30).
+    expect(html.slice(0, html.indexOf("Parte I"))).not.toContain("2030");
+    expect(html).toContain("A mais em 2028");
     expect(html).toContain("Receita projetada 2028");
     expect(html).toContain("Conservador");
     // 200,72 + evolução de dois anos (~36,9) + 27,25 do primeiro ciclo.

@@ -21,7 +21,7 @@ import {
 import { getFirebaseDb } from "@/core/lib/firebase-client";
 import { useAuth } from "@/core/providers/auth-provider";
 import { listCityReports } from "@/modules/cidades/city-reports-firestore";
-import { DOCUMENTOS } from "@/modules/cidades/documentos-emissiveis";
+import { DOCUMENTOS, FORA_DO_ACERVO_AUTOMATICO } from "@/modules/cidades/documentos-emissiveis";
 import { useFilaDeEmissao } from "@/core/providers/fila-emissao-provider";
 import { listCityDocuments } from "@/modules/documentos/documentos-firestore";
 
@@ -111,7 +111,9 @@ export default function CidadesPage() {
               codigoIbge: city.codigoIbge,
               regiao: city.region,
             },
-            DOCUMENTOS.map((documento) => documento.id),
+            DOCUMENTOS.filter((documento) => !FORA_DO_ACERVO_AUTOMATICO.includes(documento.id)).map(
+              (documento) => documento.id,
+            ),
           );
           message.success(
             `${city.name} está na carteira. ${criados} documentos entraram na fila e serão emitidos em segundo plano.`,

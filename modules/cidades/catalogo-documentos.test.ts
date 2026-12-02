@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { DOCUMENTOS } from "@/modules/cidades/documentos-emissiveis";
+import { DOCUMENTOS, FORA_DO_ACERVO_AUTOMATICO } from "@/modules/cidades/documentos-emissiveis";
 import { CITY_REPORT_TYPES, CITY_REPORT_TYPE_LABELS } from "@/modules/cidades/reports-types";
 import { PAGINAS_ESPERADAS_HISTORICO_CENSO } from "@/core/lib/censo-historico-pdf";
 import { PAGINAS_ESPERADAS_OFICIO } from "@/core/lib/oficio-documentos-pdf";
@@ -39,6 +39,14 @@ describe("catálogo de documentos da tela de emissão", () => {
       endpoint: '/api/modulos/levantamento-fundeb/plano-evolucao',
     });
     expect(DOCUMENTOS[i - 1].id).toBe('levantamento');
+  });
+  it("expõe o Dossiê da Mão de Obra, e não mais o da Folha, fora da fila automática do cadastro", () => {
+    expect(DOCUMENTOS.find(d => d.id === 'dossie-mao-de-obra')).toMatchObject({
+      reportType: 'dossie_mao_de_obra', endpoint: '/api/modulos/dossies/mao-de-obra',
+    });
+    expect(DOCUMENTOS.some(d => d.endpoint === '/api/modulos/dossies/folha')).toBe(false);
+    expect(FORA_DO_ACERVO_AUTOMATICO).toContain('dossie-mao-de-obra');
+    for (const id of FORA_DO_ACERVO_AUTOMATICO) expect(DOCUMENTOS.some(d => d.id === id)).toBe(true);
   });
   it("tem um card para cada dossiê e para os quatro relatórios originais", () => {
     expect(DOCUMENTOS.length).toBeGreaterThanOrEqual(12);

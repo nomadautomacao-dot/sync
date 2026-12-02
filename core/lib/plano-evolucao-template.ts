@@ -1,3 +1,5 @@
+import { ehDistritoFederal } from "./distrito-federal";
+import { adaptarAoDistritoFederal } from "./relatorio-distrito-federal";
 import type { CicloDoPlano, PlanoEvolucao } from "@/core/lib/plano-evolucao";
 
 /**
@@ -20,13 +22,13 @@ const CSS = `@page{size:letter;margin:0}*{box-sizing:border-box}body{margin:0;fo
 .pg{width:8.5in;height:11in;padding:.5in .6in .45in;page-break-after:always;position:relative;overflow:hidden}.pg:last-child{page-break-after:auto}
 .top{display:flex;justify-content:space-between;color:#647380;font-size:7.4pt;letter-spacing:.07em;text-transform:uppercase;border-bottom:1px solid #d9e1e5;padding-bottom:.08in;margin-bottom:.2in}.top b{color:#10263f}
 .k{color:#27a69a;font:bold 8pt Arial;letter-spacing:.12em;text-transform:uppercase;margin-bottom:.06in}h1{font-size:21pt;line-height:1.05;margin:0;color:#10263f;letter-spacing:-.02em}
-h2{font-size:12pt;color:#10263f;margin:.14in 0 .06in}.lede{font-size:9.6pt;color:#344551;margin:.12in 0 0;max-width:7.2in}
-.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:.1in;margin-top:.18in}.kpi{background:#fff;border:1px solid #d9e1e5;border-radius:7px;padding:.1in .12in}
+h2{font-size:12pt;color:#10263f;margin:.11in 0 .05in}.lede{font-size:9.6pt;color:#344551;margin:.12in 0 0;max-width:7.2in}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:.1in;margin-top:.14in}.kpi{background:#fff;border:1px solid #d9e1e5;border-radius:7px;padding:.1in .12in}
 .kpi em{display:block;font-style:normal;color:#647380;font-size:6.6pt;font-weight:800;letter-spacing:.09em;text-transform:uppercase}.kpi b{display:block;color:#10263f;font-size:14pt;margin-top:.04in;letter-spacing:-.02em}.kpi span{display:block;color:#647380;font-size:6.9pt;margin-top:.03in}
 .kpi.h{background:#f2f8f7;border-color:#cde4e0;border-left:.05in solid #27a69a}.kpi.h b{color:#1d6a58}
-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #d9e1e5}th{background:#10263f;color:#fff;font-size:6.9pt;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:.06in .08in}
-td{padding:.06in .08in;border-bottom:1px solid #e3e9ec;font-size:8pt;vertical-align:top;color:#33454f}td.r,th.r{text-align:right}tr.t td{background:#eef4f5;font-weight:800;color:#10263f}
-.mono{font-variant-numeric:tabular-nums;white-space:nowrap}.sub{font-size:7pt;color:#647380}.note{background:#fdf9ee;border:1px solid #eddfb8;border-radius:7px;padding:.1in .13in;color:#584416;font-size:8pt;margin-top:.14in}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #d9e1e5}th{background:#10263f;color:#fff;font-size:6.9pt;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:.05in .08in}
+td{padding:.045in .08in;border-bottom:1px solid #e3e9ec;font-size:8pt;vertical-align:top;color:#33454f}td.r,th.r{text-align:right}tr.t td{background:#eef4f5;font-weight:800;color:#10263f}
+.mono{font-variant-numeric:tabular-nums;white-space:nowrap}.sub{font-size:7pt;color:#647380}.note{background:#fdf9ee;border:1px solid #eddfb8;border-radius:7px;padding:.08in .13in;color:#584416;font-size:8pt;margin-top:.1in}
 .ins{background:#f2f8f7;border:1px solid #cde4e0;border-radius:7px;padding:.1in .13in;font-size:8.2pt;margin-top:.14in}.g2{display:grid;grid-template-columns:1fr 1fr;gap:.14in}
 .card{background:#fff;border:1px solid #d9e1e5;border-radius:7px;padding:.11in .13in}.card h3{margin:0 0 .05in;font-size:10pt;color:#10263f}ul{margin:.03in 0 0;padding-left:.16in}li{margin-bottom:.04in}
 .p2 td{padding:.045in .08in}.p2 h1{font-size:19pt}
@@ -68,20 +70,24 @@ function paginaUm(p: PlanoEvolucao): string {
   const [c1, , c3] = p.ciclos;
   const cal = p.calendario;
   const naFaixa = p.posicao === "na-faixa";
-  const colunaFixas = p.vaar > 0 && p.lacunas > 0 ? "VAAR e declaração" : p.lacunas > 0 ? "Declaração" : "VAAR";
+  const nomeVaar = p.vaarHabilitado ? `VAAR ${p.vaarHabilitado.exercicio}` : "VAAR";
+  const colunaFixas = p.vaar > 0 && p.lacunas > 0 ? `${nomeVaar} e declaração` : p.lacunas > 0 ? "Declaração" : nomeVaar;
+  const sobreVaar = p.vaarHabilitado
+    ? `já habilitado pela ${p.vaarHabilitado.ato}, valor estimado — não é ganho do trabalho`
+    : "referência — o rateio depende da evolução de cada rede";
   const conta =
     naFaixa
       ? `Cada matrícula-equivalente vale o VAAT-MIN porque a rede está abaixo dele: o fundo paga a sua parte e a União completa até R$ ${brl(p.vaat.minimo)}.`
       : p.posicao === "perto"
-        ? `Os primeiros ${n0(p.distanciaAoPiso!)} equivalentes valem R$ ${brl(p.valorNoFundo)} cada — o fundo de ${p.uf} —, e a União não paga nada. ${p.censoDoCruzamento ? `No Censo de ${p.censoDoCruzamento} a rede cruza o piso` : "Cruzado o piso"}: daí em diante cada equivalente vale R$ ${brl(p.vaat.minimo)}, porque a União completa a rede.`
+        ? `Os primeiros ${n0(p.distanciaAoPiso!)} equivalentes valem R$ ${brl(p.valorNoFundo)} cada, o que o fundo de ${p.uf} paga; ${p.censoDoCruzamento ? `no Censo de ${p.censoDoCruzamento} a rede cruza o piso` : "cruzado o piso"}, e daí em diante cada um vale R$ ${brl(p.vaat.minimo)}, com a União completando a rede.`
         : `Cada matrícula-equivalente vale R$ ${brl(p.valorNoFundo)}, o que o fundo de ${p.uf} paga.`;
   const fixas =
     p.vaar > 0 && p.lacunas > 0
-      ? `A coluna de VAAR e declaração soma o VAAR (${mi(p.vaar)}, referência — o rateio depende da evolução de cada rede) e a declaração ao Censo que fica abaixo da mediana nacional (${mi(p.lacunas)}). `
+      ? `A coluna de ${nomeVaar} e declaração soma o VAAR (${mi(p.vaar)}, ${sobreVaar}) e a declaração ao Censo que fica abaixo da mediana nacional (${mi(p.lacunas)}). `
       : p.lacunas > 0
         ? `A coluna de declaração é o que a rede declara ao Censo abaixo da mediana nacional (${mi(p.lacunas)}). `
         : p.vaar > 0
-          ? "O VAAR é referência — o rateio depende da evolução de cada rede. "
+          ? `O VAAR (${mi(p.vaar)}) é ${sobreVaar}. `
           : "";
   const evolucao = p.evolucao
     ? `Evolução do fundo: redistribuição do fundo estadual crescendo +${pc(p.evolucao.taxa * 100)} ao ano, média do município de ${p.evolucao.de} a ${p.evolucao.ate}. `
@@ -92,7 +98,7 @@ function paginaUm(p: PlanoEvolucao): string {
 <div class="g4"><div class="kpi"><em>Receita FUNDEB ${p.exercicio}</em><b>${mi(p.receita)}</b><span>${naFaixa ? `VAAT de ${mi(p.vaat.complementacao)}` : "sem complementação VAAT"}</span></div>
 <div class="kpi"><em>${naFaixa ? "Valor por matrícula a mais" : "Hoje, por matrícula a mais"}</em><b>R$ ${brl(naFaixa ? p.vaat.minimo : p.valorNoFundo, 0)}</b><span>${naFaixa ? "VAAT-MIN, rede na faixa" : p.posicao === "perto" ? `R$ ${brl(p.vaat.minimo, 0)} depois do piso` : `fundo de ${p.uf}`}</span></div>
 <div class="kpi h" data-destaque><em>Receita projetada ${c1.receita}</em><b>${mi(c1.receitaProjetada)}</b><span>+${pc((c1.receitaProjetada / p.receita - 1) * 100)} · Censo ${c1.censo}, em ${brl(cal.mesesAteReferencia, 1)} meses</span></div>
-<div class="kpi"><em>Otimista ${c3.receita}</em><b>${mi(c3.receitaProjetada)}</b><span>+${pc((c3.receitaProjetada / p.receita - 1) * 100)} · três Censos no ritmo</span></div></div>
+<div class="kpi"><em>A mais em ${c1.receita}</em><b>+${mi(c1.receitaProjetada - p.receita)}</b><span>sobre a receita de ${p.exercicio}</span></div></div>
 <h2>O que os últimos Censos mostram</h2><p style="font-size:8pt;color:#33454f;margin:0">${p.resumoDosCensos}</p>
 <h2>De onde vêm as matrículas — o próximo Censo primeiro</h2>
 <table><tr><th>Frente</th><th>Hoje</th><th>Meta até ${c3.censo}</th><th class="r" style="width:.95in">Censo ${c1.censo}</th><th class="r" style="width:.95in">Até ${c3.censo}</th></tr>
@@ -102,7 +108,7 @@ ${p.frentes.map((f) => `<tr data-frente="${f.chave}"><td><b>${f.nome}</b><div cl
 <table><tr><th>Censo → receita</th><th class="r">Equivalentes acumulados</th><th>Cada novo equivalente vale</th><th class="r">Matrículas</th><th class="r">${colunaFixas}</th><th class="r">Evolução do fundo</th><th class="r">Receita projetada</th></tr>
 ${p.ciclos.map((c, i) => `<tr${i === 0 ? ' class="t"' : ""}><td><b>${c.censo} → ${c.receita}</b></td><td class="r mono">+${n0(c.equivalentes)}</td><td>${valeNoCiclo(p, c, i > 0 ? p.ciclos[i - 1].equivalentes : 0)}</td><td class="r mono">+${mi(c.matriculas)}</td><td class="r mono">${c.fixas > 0 ? `+${mi(c.fixas)}` : "—"}</td><td class="r mono">${c.evolucaoDoFundo > 0 ? `+${mi(c.evolucaoDoFundo)}` : "—"}</td><td class="r mono"><b>${mi(c.receitaProjetada)}</b></td></tr>`).join("")}</table>
 <div class="note"><b>Como a conta é feita.</b> ${conta}
-Ritmo: +${pc(p.ritmo * 100)} da rede ao ano, a mediana das redes atendidas pela Global; o primeiro ciclo é proporcional ao tempo até ${dataBr(cal.dataDeReferencia)}. ${fixas}${evolucao}Receita não é sobra: aluno novo traz custo de professor, merenda e transporte.</div>
+Ritmo: no próximo Censo, +${pc(p.ritmoPrimeiro * 100)} da rede, o ritmo de alta performance das redes atendidas pela Global, proporcional ao tempo até ${dataBr(cal.dataDeReferencia)}; depois, +${pc(p.ritmo * 100)} ao ano. ${fixas}${evolucao}Receita não é sobra: aluno novo traz custo de professor, merenda e transporte.</div>
 <div class="foot"><span>Global Sync · Global Company Consultorias · Confidencial</span><span>1 / 2</span></div></section>`;
 }
 
@@ -138,15 +144,18 @@ ${linhaTempo.map((l) => `<tr><td><b>${l[0]}</b></td><td><b>${l[1]}</b></td><td>$
 ${p.serie.map((x) => `<tr><td><b>${x.ano}</b></td><td class="r mono">${n0(x.rede)}</td><td class="r mono">${n0(x.eja)}</td><td class="r mono">${n0(x.especial)}</td><td class="r mono">${n0(x.integral)}</td><td class="r mono">${pc((x.integral / x.rede) * 100)}</td></tr>`).join("")}</table>
 ${textoVaar ? `<div class="card" style="margin-top:.12in"><h3>VAAR: em paralelo ao Censo</h3><p style="margin:0;font-size:8pt">${textoVaar}</p></div>` : ""}
 <h2>O que precisa estar em dia para o dinheiro chegar</h2>
-<div class="g2"><div class="card"><h3>${naFaixa ? "Para não perder o VAAT" : "Para entrar e ficar no VAAT"}</h3><ul style="font-size:8pt">
-<li><b>Siconfi e SIOPE até 31 de agosto</b>, todo ano. Inabilitado não tem o VAAT apurado${naFaixa ? ` e perde ${mi(p.vaat.complementacao)} no exercício` : " — e não entra na faixa mesmo cruzando o piso"}.</li>
-<li>Do VAAT, pelo menos 15% em despesa de capital e a parcela da educação infantil.</li>
-<li>${naFaixa ? `Com o VAAT próprio ${pc((1 - p.vaat.proprio / p.vaat.minimo) * 100)} abaixo do mínimo, a rede não corre risco de sair da faixa.` : "O VAAT usa a arrecadação de dois anos antes: se os impostos próprios crescerem mais que a matrícula, a rede se afasta do piso."}</li></ul></div>
+<div class="g2"><div class="card"><h3>${naFaixa ? "Para não perder o VAAT" : p.posicao === "perto" ? "Para entrar e ficar no VAAT" : "Prestação de contas em dia"}</h3><ul style="font-size:8pt">
+<li><b>Siconfi e SIOPE até 31 de agosto</b>, todo ano. ${naFaixa ? `Inabilitado não tem o VAAT apurado e perde ${mi(p.vaat.complementacao)} no exercício` : p.posicao === "perto" ? "Inabilitado não tem o VAAT apurado — e não entra na faixa mesmo cruzando o piso" : "Sem as duas declarações a rede fica inabilitada ao VAAT e com pendência no CAUC"}.</li>
+${p.posicao === "fundo" && p.vaat.minimo > 0 && p.vaat.proprio > p.vaat.minimo
+  ? `<li>O VAAT próprio da rede é de R$ ${brl(p.vaat.proprio)} por aluno, ${pc((p.vaat.proprio / p.vaat.minimo - 1) * 100)} acima do mínimo nacional: a complementação VAAT não está ao alcance destes três Censos, e o plano conta só com o fundo do estado.</li>`
+  : "<li>Do VAAT, pelo menos 15% em despesa de capital e a parcela da educação infantil.</li>"}
+<li>${naFaixa ? `Com o VAAT próprio ${pc((1 - p.vaat.proprio / p.vaat.minimo) * 100)} abaixo do mínimo, a rede não corre risco de sair da faixa.` : p.posicao === "perto" ? "O VAAT usa a arrecadação de dois anos antes: se os impostos próprios crescerem mais que a matrícula, a rede se afasta do piso." : "O VAAR exige as cinco condicionalidades a cada aferição; reprovar em uma zera o VAAR do exercício que ela define."}</li></ul></div>
 <div class="card"><h3>Riscos que o plano precisa tratar</h3><ul style="font-size:8pt">${p.riscos.map((x) => `<li>${x}</li>`).join("")}</ul></div></div>
 <div class="ins"><b>Próximo passo:</b> reunião com a secretaria de educação e a contabilidade para validar as metas escola a escola e fechar o calendário até ${ref}. O levantamento completo do município acompanha este plano.</div>
 <div class="foot"><span>Global Sync · Global Company Consultorias · Confidencial</span><span>2 / 2</span></div></section>`;
 }
 
 export function generatePlanoEvolucaoHtml(p: PlanoEvolucao): string {
-  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Plano de evolução FUNDEB — ${esc(p.municipio)}/${p.uf}</title><style>${CSS}</style><body>${paginaUm(p)}${paginaDois(p)}</body></html>`;
+  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Plano de evolução FUNDEB — ${esc(p.municipio)}/${p.uf}</title><style>${CSS}</style><body>${paginaUm(p)}${paginaDois(p)}</body></html>`;
+  return ehDistritoFederal(p.codigoIbge) ? adaptarAoDistritoFederal(html) : html;
 }

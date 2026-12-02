@@ -225,7 +225,10 @@ async function main() {
 
   for (let linha = LINHA_CABECALHO + 1; linha < cru.length; linha++) {
     const base = cru[linha];
-    const codigoIbge = String(base?.[2] ?? "");
+    const codigoPlanilha = String(base?.[2] ?? "");
+    // O Distrito Federal é ente único, sem município: a rede distrital é a
+    // "estadual" de código 53 na planilha, e é ela que Brasília (5300108) tem.
+    const codigoIbge = codigoPlanilha === "53" ? "5300108" : codigoPlanilha;
 
     // Redes estaduais entram na planilha com código de 2 dígitos.
     if (!/^\d{7}$/.test(codigoIbge)) {

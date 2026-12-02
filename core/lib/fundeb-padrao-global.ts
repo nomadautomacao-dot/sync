@@ -74,6 +74,15 @@ export interface PadraoGlobal {
   melhorAno: number;
   /** Mediana do ganho acumulado na janela. */
   acumulado: number;
+  /**
+   * O ritmo do ano do contrato: o melhor ano do caso de maior porte. Em rede
+   * grande o percentual é o mais difícil de mover, então o melhor ano da maior
+   * rede atendida é um teto que vale para qualquer porte — e é um ano que um
+   * cliente da Global fez, conferível no Censo. Decisão do dono em 2026-11-30:
+   * a prefeitura contrata por um ano, e a capa mostra o melhor ano real.
+   */
+  altaPerformance: number;
+  casoAltaPerformance: string;
   casos: CasoMedido[];
 }
 
@@ -125,10 +134,13 @@ export function padraoGlobal(): PadraoGlobal | null {
   const casos = CASOS_GLOBAL.map(medirCaso).filter((c): c is CasoMedido => c !== null);
   // Com menos de três casos medidos a "mediana" é um município, não um padrão.
   if (casos.length < 3) return null;
+  const maior = casos.reduce((a, b) => (b.redeInicio > a.redeInicio ? b : a));
   cache = {
     porAno: mediana(casos.map((c) => c.ganhoPorAno)),
     melhorAno: mediana(casos.map((c) => c.melhorAno)),
     acumulado: mediana(casos.map((c) => c.ganhoAcumulado)),
+    altaPerformance: maior.melhorAno,
+    casoAltaPerformance: `${maior.nome}/${maior.uf}`,
     casos: casos.sort((a, b) => b.ganhoAcumulado - a.ganhoAcumulado),
   };
   return cache;

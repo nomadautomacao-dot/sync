@@ -532,7 +532,8 @@ service cloud.firestore {
                          'dossie_escolas', 'dossie_conformidade',
                          'dossie_matricula', 'dossie_dinheiro',
                          'dossie_aprendizagem', 'dossie_demanda',
-                         'dossie_equidade', 'dossie_comparativo'
+                         'dossie_equidade', 'dossie_comparativo',
+                         'dossie_folha', 'dossie_mao_de_obra'
                        ]
                     && request.resource.data.generationId is string
                     && request.resource.data.snapshot is map

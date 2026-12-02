@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { comporGanho, parcelaVaar, referenciaVaarPorMatricula } from "./fundeb-ganho-composto";
+import { comporGanho, diluicaoVaar, parcelaVaar, referenciaVaarPorMatricula } from "./fundeb-ganho-composto";
 import type { ParcelaGanhoFundeb, ReceitasFundeb } from "@/modules/levantamento-fundeb/types";
 
 /**
@@ -87,13 +87,39 @@ describe("referência do VAAR por matrícula", () => {
     expect(goias?.porMatricula).toBeLessThan(1_000);
   });
 
-  it("monta a parcela de quem reprovou, com a conta na regra", () => {
-    const parcela = parcelaVaar("5220454", 2026, 24_943);
+  it("monta a parcela de quem segue reprovado, pela lista do exercício seguinte", () => {
+    // Ilhéus/BA reprovou em II e III em 2026 e segue fora em 2027, só na II.
+    const parcela = parcelaVaar("2913606", 2026, 20_000);
 
-    expect(parcela?.titulo).toBe("VAAR a recuperar — condicionalidades II e III");
-    expect(parcela?.valor).toBeGreaterThan(10_000_000);
-    expect(parcela?.regra).toContain("× 24.943 matrículas da rede");
+    expect(parcela?.titulo).toBe("VAAR a recuperar — condicionalidade II (lista de 2027)");
+    expect(parcela?.regra).toContain("× 20.000 matrículas da rede");
+    expect(parcela?.regra).toContain("para 4.671 redes em 2027");
     expect(parcela?.natureza).toBe("referencia");
+  });
+
+  it("não chama de recuperar o VAAR que a rede já conquistou para o exercício seguinte", () => {
+    // Senador Canedo/GO reprovou em II e III em 2026 e está na lista de 2027
+    // (Portaria FNDE nº 1.068/2026). Antes saía "VAAR a recuperar", +R$ 16 mi.
+    const parcela = parcelaVaar("5220454", 2026, 24_943);
+    const referencia = referenciaVaarPorMatricula("GO", 2026)!;
+
+    expect(parcela?.titulo).toBe("VAAR 2027 — habilitado pela Portaria FNDE nº 1.068/2026");
+    expect(parcela?.natureza).toBe("habilitado");
+    // Diluído: a mesma verba dividida entre 4.671 redes, e não 3.025.
+    expect(parcela!.valor).toBeLessThan(referencia.porMatricula * 24_943 * 0.5);
+    expect(parcela!.valor).toBeGreaterThan(referencia.porMatricula * 24_943 * 0.3);
+    expect(parcela?.regra).toContain("portaria de estimativas de 2027");
+  });
+
+  it("dilui o VAAR por matrícula pela lista maior de habilitados", () => {
+    const d = diluicaoVaar(2026)!;
+
+    expect(d.beneficiarios).toBe(3_025);
+    expect(d.habilitados).toBe(4_671);
+    expect(d.exercicioSeguinte).toBe(2027);
+    // Serra do Ramalho: R$ 4,8 mi pela mediana de 2026, cerca de R$ 2 mi em 2027.
+    expect(d.fator).toBeGreaterThan(0.35);
+    expect(d.fator).toBeLessThan(0.48);
   });
 
   it("não reivindica VAAR de quem já recebe", () => {

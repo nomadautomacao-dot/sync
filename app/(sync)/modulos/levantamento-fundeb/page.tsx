@@ -57,7 +57,8 @@ type Documento =
   | "dossie-aprendizagem"
   | "dossie-demanda"
   | "dossie-equidade"
-  | "dossie-comparativo";
+  | "dossie-comparativo"
+  | "dossie-mao-de-obra";
 
 
 function pdfBlobFromBase64(base64: string): Blob {
@@ -342,6 +343,7 @@ function Bancada() {
       const cadastro = previaEquidade.mudouCadastro ? " · cadastro mudou" : "";
       return `${previaEquidade.correntes} povo(s)${sinal}${cadastro} · ~${previaEquidade.paginasEstimadas} pg`;
     }
+    if (id === "dossie-mao-de-obra") return "varre o PNCP · alguns minutos na primeira emissão";
     if (id === "dossie-comparativo") {
       if (!previaComparativo) return "tamanho variável";
       const posicao =

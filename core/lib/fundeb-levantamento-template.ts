@@ -1,3 +1,5 @@
+import { ehDistritoFederal } from "./distrito-federal";
+import { adaptarAoDistritoFederal } from "./relatorio-distrito-federal";
 import type { IDEBDado, RelatorioFundeb } from "@/modules/levantamento-fundeb/types";
 import { vaatInabilitado } from "@/core/lib/fundeb-fnde";
 import { DESCRICAO_CONDICIONALIDADE, type Condicionalidade } from "@/core/lib/fundeb-vaar";
@@ -110,6 +112,14 @@ export interface LevantamentoPayload {
         medianaUf?: number | null;
         ufBeneficiadas?: number;
         ufAvaliadas?: number;
+      } | null;
+      /** Habilitação do exercício seguinte, quando o FNDE já publicou. */
+      seguinte?: {
+        exercicio?: number;
+        fonte?: string;
+        habilitado?: boolean;
+        reprovadas?: string[];
+        semEvolucao?: boolean;
       } | null;
     } | null;
     /**
@@ -442,27 +452,50 @@ function blocoVaar(i: LevantamentoTemplateInput): string {
   const complementacao = num(v.complementacao);
   const medianaUf = num(ref?.medianaUf);
   const reprovadas = (v.reprovadas ?? []) as Condicionalidade[];
+  const seguinte = v.seguinte ?? null;
+  const conquistado = vaarConquistado(v);
 
+  const celula = (estado: boolean | null | undefined) =>
+    `<td class="r"${estado === false ? ' style="color:var(--red)"' : ""}><b>${estado === true ? "✓" : estado === false ? "✕" : "—"}</b></td>`;
+  // Com a lista do exercício seguinte publicada, as duas aferições lado a lado:
+  // é ali que se vê o que a rede corrigiu, ou o que passou a reprovar.
   const linhas = ORDEM_CONDICIONALIDADES.map((n) => {
-    const estado = v.condicionalidades?.[n];
-    const marca = estado === true ? "✓" : estado === false ? "✕" : "—";
-    const cor = estado === false ? ' style="color:var(--red)"' : "";
+    const depois = seguinte ? (seguinte.habilitado || seguinte.semEvolucao ? true : !(seguinte.reprovadas ?? []).includes(n)) : null;
     return `<tr>
-      <td class="r"${cor}><b>${marca}</b></td>
+      ${celula(v.condicionalidades?.[n])}${seguinte ? celula(depois) : ""}
       <td><b>${n}.</b> ${esc(DESCRICAO_CONDICIONALIDADE[n])}</td>
     </tr>`;
   }).join("");
+  const cabecalhoCond = seguinte
+    ? `<tr><th class="r">${ou(v.exercicio, "")}</th><th class="r">${ou(seguinte.exercicio, "")}</th><th>Condicionalidade</th></tr>`
+    : "";
 
   // Quem está fora precisa de um número para dimensionar o que perde; quem
   // está dentro precisa saber o que está em risco se cair.
-  const chamada = habilitado
+  const chamada = conquistado && parcelaDoVaar(i)
+    ? `<div class="kpi"><div class="kpi-v">${brlCompact(parcelaDoVaar(i)?.valor)}</div>
+       <div class="kpi-l">VAAR estimado para ${conquistado.exercicio} &middot; habilitado</div></div>`
+    : habilitado
     ? `<div class="kpi"><div class="kpi-v">${brlCompact(complementacao)}</div>
        <div class="kpi-l">recebidos de VAAR em ${ou(v.exercicio, "—")}</div></div>`
     : `<div class="kpi"><div class="kpi-v" style="color:var(--red)">R$${NBSP}0</div>
        <div class="kpi-l">não habilitado ao VAAR em ${ou(v.exercicio, "—")}</div></div>`;
 
   const diagnostico = (() => {
-    if (v.condIVEstadual) {
+    if (conquistado) {
+      return `${reprovadas.length ? `Em ${ou(v.exercicio, "—")} a rede reprovou ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} <b>${reprovadas.join(", ")}</b> e ficou sem a parcela. ` : ""}
+        Para ${conquistado.exercicio} <b>cumpriu as cinco e evoluiu nos indicadores</b>: está na lista de habilitados da
+        ${esc(atoVaar(conquistado.fonte))}. O valor sai na portaria de estimativas, no fim de dezembro; a estimativa
+        divide o rateio de ${ou(v.exercicio, "—")} entre a lista de ${conquistado.exercicio}, que é maior. Daqui em diante
+        a prioridade é não perder a habilitação, aferida de novo a cada exercício.`;
+    }
+    if (vaarEmRisco(v)) {
+      const r2 = (seguinte?.reprovadas ?? []) as string[];
+      return `Recebeu <b>${brlCompact(complementacao)}</b> em ${ou(v.exercicio, "—")}, mas <b>ficou fora da lista de
+        habilitados de ${ou(seguinte?.exercicio, "—")}</b>${r2.length ? `, reprovado ${r2.length === 1 ? "na condicionalidade" : "nas condicionalidades"} <b>${r2.join(", ")}</b>` : ", por não evoluir nos indicadores"}.
+        O VAAR não se acumula: sem a habilitação, a parcela inteira deixa de entrar no exercício seguinte.`;
+    }
+    if (v.condIVEstadual && !seguinte) {
       return `<b>A reprovação não é do município.</b> A Condicionalidade IV é avaliada no estado, e a
         Resolução CIF nº 15/2025 (art. 3º, §2º) aplica aos municípios a habilitação do respectivo estado.
         Os ${int(ref?.ufAvaliadas)} municípios do estado ficaram sem VAAR em ${ou(v.exercicio, "—")} pelo
@@ -499,6 +532,10 @@ function blocoVaar(i: LevantamentoTemplateInput): string {
       return `Habilitado nas cinco condicionalidades e beneficiário do rateio. O VAAR é reavaliado a cada
         exercício e <b>não se acumula</b>: perder uma condicionalidade zera a parcela inteira no ano
         seguinte. ${
+          seguinte?.habilitado
+            ? `Para ${seguinte.exercicio} a rede <b>segue na lista de habilitados</b> da ${esc(atoVaar(seguinte.fonte))}; o valor sai na portaria de estimativas, no fim de dezembro. `
+            : ""
+        }${
           medianaUf > 0
             ? `A mediana dos habilitados do estado é ${brlCompact(medianaUf)}.`
             : ""
@@ -512,7 +549,7 @@ function blocoVaar(i: LevantamentoTemplateInput): string {
     <div class="grid-2">
       <div class="card">
         <h3>As cinco condicionalidades</h3>
-        <table class="tb">${linhas}</table>
+        <table class="tb">${cabecalhoCond}${linhas}</table>
         ${
           v.pendencia
             ? `<p class="micro" style="margin-top:.05in">Pendência registrada pelo FNDE:
@@ -939,7 +976,18 @@ interface VinculacaoNoAno {
   /** Percentual no SIOPE do mesmo bimestre (FNDE). */
   siope: number | null;
   minimo: number | null;
+  /**
+   * O que o RREO declarou quando o valor não é percentual de aplicação possível
+   * (abaixo de 0 ou acima de 100). Senhor do Bonfim/BA declarou −19,02% em MDE
+   * no 5º bimestre de 2026, e o sumário dizia "faltam 44 pontos até dezembro" —
+   * conta feita sobre erro de preenchimento.
+   */
+  rreoInconsistente?: number | null;
 }
+
+/** Percentual de aplicação só existe entre 0 e 100. */
+const percentualPossivel = (v: number | null) => (v != null && v >= 0 && v <= 100 ? v : null);
+const percentualImpossivel = (v: number | null) => (v != null && (v < 0 || v > 100) ? v : null);
 
 /**
  * As vinculações no exercício em curso, nas duas declarações do próprio ente.
@@ -965,24 +1013,32 @@ function apurarVinculacoesNoAno(i: LevantamentoTemplateInput) {
   const rreoDe = (conta: RegExp) =>
     a.indicadores.find((r) => r.unidade === "%" && r.origem === "RREO-Anexo 14" && conta.test(r.conta))?.valor ?? null;
 
-  const regua: Array<VinculacaoNoAno & { soVaat?: boolean }> = [
+  const reguaDeclarada: Array<VinculacaoNoAno & { soVaat?: boolean }> = [
     { nome: "Aplicação em MDE", base: "CF art. 212", minimo: 25, rreo: rreoDe(/^MinimoAnualDasReceitasDeImpostos/), siope: siopeDe("1.1") },
     { nome: "FUNDEB em remuneração dos profissionais", base: "Lei 14.113/2020, art. 26", minimo: 70, rreo: rreoDe(/^MinimoAnualDoFUNDEBNaRemuneracao/), siope: siopeDe("1.2") },
     { nome: "Complementação VAAT em educação infantil", base: "art. 28", minimo: a.ieiMinimoRreo ?? siopeDe("1.7"), rreo: rreoDe(/^ComplementacaoDaUniaoAoFUNDEBEducacaoInfantil/), siope: siopeDe("1.6"), soVaat: true },
     { nome: "Complementação VAAT em despesas de capital", base: "art. 27", minimo: 15, rreo: rreoDe(/^ComplementacaoDaUniaoAoFUNDEBEmDespesasDeCapital/), siope: siopeDe("1.5"), soVaat: true },
   ];
-  const linhas = regua.filter((l) => (!l.soVaat || recebeVaat) && (l.rreo != null || l.siope != null));
+  const regua = reguaDeclarada.map((l) => ({
+    ...l,
+    rreo: percentualPossivel(l.rreo),
+    siope: percentualPossivel(l.siope),
+    rreoInconsistente: percentualImpossivel(l.rreo),
+  }));
+  const linhas = regua.filter((l) => (!l.soVaat || recebeVaat) && (l.rreo != null || l.siope != null || l.rreoInconsistente != null));
   if (!linhas.length) return null;
 
   // Vale a declaração ao Tesouro; o SIOPE entra quando o Anexo 14 veio sem a linha.
   const aplicado = (l: VinculacaoNoAno) => (l.rreo ?? l.siope) as number;
+  const temAplicado = (l: VinculacaoNoAno) => l.rreo != null || l.siope != null;
   return {
     a,
     linhas,
     aplicado,
-    abaixo: linhas.filter((l) => l.minimo != null && aplicado(l) < l.minimo),
-    comMinimo: linhas.filter((l) => l.minimo != null).length,
-    temRreo: linhas.some((l) => l.rreo != null),
+    inconsistentes: linhas.filter((l) => l.rreoInconsistente != null),
+    abaixo: linhas.filter((l) => l.minimo != null && temAplicado(l) && aplicado(l) < l.minimo),
+    comMinimo: linhas.filter((l) => l.minimo != null && temAplicado(l)).length,
+    temRreo: linhas.some((l) => l.rreo != null || l.rreoInconsistente != null),
     temSiope: linhas.some((l) => l.siope != null),
     divergentes: linhas.filter((l) => l.rreo != null && l.siope != null && Math.abs(l.rreo - l.siope) >= 2),
   };
@@ -991,10 +1047,12 @@ function apurarVinculacoesNoAno(i: LevantamentoTemplateInput) {
 function blocoAplicacaoNoAno(i: LevantamentoTemplateInput): string {
   const apurado = apurarVinculacoesNoAno(i);
   if (!apurado) return "";
-  const { a, linhas, aplicado, abaixo, comMinimo, temRreo, temSiope, divergentes } = apurado;
+  const { a, linhas, aplicado, abaixo, comMinimo, temRreo, temSiope, divergentes, inconsistentes } = apurado;
 
   const faixa = abaixo.length
     ? `<div class="status bad"><span class="dot"></span> ${abaixo.length === 1 ? "1 vinculação ainda abaixo" : `${abaixo.length} vinculações ainda abaixo`} do mínimo anual no ${a.bimestre}º bimestre de ${a.ano}</div>`
+    : comMinimo === 0
+    ? `<div class="status bad"><span class="dot"></span> Declaração do ${a.bimestre}º bimestre de ${a.ano} sem percentual de aplicação válido</div>`
     : `<div class="status good"><span class="dot"></span> ${comMinimo === 1 ? "A vinculação já está" : `As ${comMinimo} vinculações já estão`} no mínimo anual ou acima no ${a.bimestre}º bimestre de ${a.ano}</div>`;
 
   const siope = a.educacaoSiope;
@@ -1015,11 +1073,11 @@ function blocoAplicacaoNoAno(i: LevantamentoTemplateInput): string {
       <tr><th>Vinculação</th>${temRreo ? '<th class="r">RREO</th>' : ""}${temSiope ? '<th class="r">SIOPE</th>' : ""}<th class="r">Mínimo anual</th><th class="r">Folga</th></tr>
       ${linhas
         .map((l) => {
-          const folga = l.minimo != null ? aplicado(l) - l.minimo : null;
+          const folga = l.minimo != null && (l.rreo != null || l.siope != null) ? aplicado(l) - l.minimo : null;
           const cor = folga == null ? "" : folga < 0 ? "color:var(--red)" : "color:var(--good)";
           const destaque = (v: number | null, principal: boolean) => (principal && v != null ? `<b>${celula(v)}</b>` : celula(v));
           return `<tr><td>${esc(l.nome)} <span class="micro">${esc(l.base)}</span></td>
-            ${temRreo ? `<td class="r">${destaque(l.rreo, true)}</td>` : ""}
+            ${temRreo ? `<td class="r">${l.rreoInconsistente != null ? `<span style="color:var(--red)">${pct(l.rreoInconsistente, 2).replace(/^-/, "−")}*</span>` : destaque(l.rreo, true)}</td>` : ""}
             ${temSiope ? `<td class="r">${destaque(l.siope, l.rreo == null)}</td>` : ""}
             <td class="r">${l.minimo != null ? pct(l.minimo, 2) : "&mdash;"}</td>
             <td class="r" style="${cor}">${folga == null ? "&mdash;" : `${folga >= 0 ? "+" : "−"}${pct(Math.abs(folga), 2)}`}</td></tr>`;
@@ -1027,6 +1085,15 @@ function blocoAplicacaoNoAno(i: LevantamentoTemplateInput): string {
         .join("")}
     </table>
     ${blocoSiope}
+    ${
+      inconsistentes.length
+        ? `<p class="small mt-1"><b>* Percentual impossível no RREO.</b> ${inconsistentes
+            .map((l) => `${esc(l.nome)}: ${pct(l.rreoInconsistente as number, 2).replace(/^-/, "−")}`)
+            .join("; ")} no Anexo 14 do ${a.bimestre}º bimestre. Aplicação não fica abaixo de zero nem acima de 100%:
+            é erro de preenchimento ou de dedução no demonstrativo, e a contabilidade precisa retificá-lo antes do
+            fechamento &mdash; o tribunal de contas lê o que foi declarado. Por isso esta linha não entra na folga.</p>`
+        : ""
+    }
     ${
       divergentes.length
         ? `<p class="small mt-1"><b>As duas declarações não batem</b> em ${divergentes
@@ -1185,7 +1252,7 @@ function descricaoDoPotencial(parcelas: RelatorioFundeb["projecao"]["parcelas"])
     lacunas: "lacunas de declaração ao Censo",
     matriculas: "cenário de matrículas de um ano",
   };
-  const lista = (parcelas ?? []).map((p) => nomes[p.chave]).filter(Boolean);
+  const lista = (parcelas ?? []).map((p) => (p.natureza === "habilitado" ? "VAAR já habilitado" : nomes[p.chave])).filter(Boolean);
   if (!lista.length) return "Potencial sobre a receita atual do município. A conta está aberta na Parte I.";
   const juntas = lista.length === 1 ? lista[0] : `${lista.slice(0, -1).join(", ")} e ${lista[lista.length - 1]}`;
   return `${lista.length === 1 ? "Vem de" : "Soma de"} ${juntas}. A conta de cada parcela está aberta na Parte I.`;
@@ -1212,10 +1279,11 @@ function paginaCapa(i: LevantamentoTemplateInput): string {
   const exercicio = id.exercicio;
   const responsavel = r.parametros?.responsavelTecnico ?? "Adriel Tavares";
 
-  // Com o Padrão Global calculado, a capa lidera pelo **próximo ciclo** dele:
-  // prefeitura contrata por um ano, e o número que decide a contratação é o que
-  // entra com o próximo Censo. Os três ciclos vêm ao lado, como otimista. O
-  // conservador (ritmo nacional) é o piso da conversa e segue aberto na Parte I.
+  // Com o Padrão Global calculado, a capa lidera pelo **próximo ciclo**, no
+  // ritmo de alta performance (o melhor ano do maior caso atendido): prefeitura
+  // contrata por um ano, e o número que decide a contratação é o que entra com
+  // o próximo Censo. Capa e sumário falam só desse ano — decisão do dono em
+  // 2026-11-30. Os três ciclos e o conservador seguem abertos na Parte I.
   const global =
     r.projecao.otimista?.base === "global" && r.projecao.otimista.tresAnos.total > r.projecao.totalGanho
       ? r.projecao.otimista
@@ -1228,7 +1296,6 @@ function paginaCapa(i: LevantamentoTemplateInput): string {
   const ano1 = global?.exercicioPrimeiro ?? exercicio + 2;
   const ano3 = global?.exercicioTerceiro ?? exercicio + 4;
   const projetada1 = global ? receitaProjetada(i, ano1, global.umAno.total) : 0;
-  const projetada3 = global ? receitaProjetada(i, ano3, global.tresAnos.total) : 0;
 
   const marca = logoDataUri
     ? `<img src="${logoDataUri}" alt="" style="width:.42in;height:.42in;border-radius:8px">`
@@ -1265,13 +1332,13 @@ function paginaCapa(i: LevantamentoTemplateInput): string {
         <b>${brlCompact(projetada1)}</b>
         <i>+${pct(share(projetada1 - r.receitas.totalReceitas, r.receitas.totalReceitas))} sobre ${exercicio}</i>
       </div>
-      <p>A receita do exercício de ${ano1}, com a evolução do fundo, a matrícula crescendo no ritmo das redes
-      atendidas pela Global, o VAAR e as lacunas de declaração. A conta de cada parcela está aberta na Parte I.</p>
+      <p>A receita do exercício de ${ano1}, projetada sobre a base oficial com a rede crescendo no ritmo de
+      alta performance das redes atendidas pela Global. A conta de cada parcela está aberta na Parte I.</p>
     </div>
 
     <div class="cover-kpis">
       <div class="ckpi"><em>Receita FUNDEB ${exercicio}</em><b>${brlCompact(r.receitas.totalReceitas)}</b><span>base oficial do exercício</span></div>
-      <div class="ckpi"><em>Otimista &middot; ${ano3}</em><b>${brlCompact(projetada3)}</b><span>receita projetada, três Censos no ritmo</span></div>
+      <div class="ckpi"><em>A mais em ${ano1}</em><b>+${brlCompact(projetada1 - r.receitas.totalReceitas)}</b><span>sobre a receita de ${exercicio}</span></div>
     </div>`
         : temGanho
         ? `<div class="cover-hero" data-capa-destaque>
@@ -1328,6 +1395,38 @@ function paginaCapa(i: LevantamentoTemplateInput): string {
 function parcelaDoVaar(i: LevantamentoTemplateInput) {
   return i.relatorio.projecao.parcelas?.find((p) => p.chave === "vaar" && p.valor > 0) ?? null;
 }
+
+type VaarDoPayload = NonNullable<NonNullable<LevantamentoTemplateInput["payload"]>["relatorio_dirigido_base"]>["vaar"];
+
+/*
+ * A habilitação ao VAAR do exercício seguinte sai em novembro, um mês antes do
+ * valor. Sem estas três perguntas o relatório dizia "reprovado, R$ 11 mi em
+ * jogo" sobre uma rede que já estava na lista do ano seguinte (Governador
+ * Valadares/MG, 2026 → 2027), e calava sobre a que recebeu e ficou de fora.
+ */
+
+/** Ficou sem VAAR no exercício e já está na lista do seguinte. */
+function vaarConquistado(v: VaarDoPayload | null | undefined) {
+  return v && !v.beneficiario && num(v.complementacao) <= 0 && v.seguinte?.habilitado === true ? v.seguinte : null;
+}
+
+/** Recebe VAAR hoje e não está na lista do seguinte. */
+function vaarEmRisco(v: VaarDoPayload | null | undefined) {
+  return v && (v.beneficiario || num(v.complementacao) > 0) && v.seguinte && v.seguinte.habilitado === false ? v.seguinte : null;
+}
+
+/** As reprovadas que valem: as da lista do exercício seguinte, quando já saiu. */
+function reprovadasVigentes(v: VaarDoPayload | null | undefined): string[] {
+  return (v?.seguinte ? v.seguinte.reprovadas : v?.reprovadas) ?? [];
+}
+
+/** "Portaria FNDE nº 1.068/2026", a partir da fonte por extenso. */
+function atoVaar(fonte: string | undefined): string {
+  const m = String(fonte ?? "").match(/^(Portaria [^,]+?nº [\d.]+), de .*?(\d{4})/);
+  return m ? `${m[1]}/${m[2]}` : "portaria do FNDE";
+}
+
+const nomesCondicionalidades = (r: string[]) => `${r.length === 1 ? "condicionalidade" : "condicionalidades"} ${r.join(" e ")}`;
 
 function calendarioDoCenso(i: LevantamentoTemplateInput) {
   const c = i.payload?.relatorio_dirigido_base?.cenarioEstruturacao?.calendario;
@@ -1396,14 +1495,33 @@ function achadosDoMunicipio(i: LevantamentoTemplateInput): Achado[] {
 
   // 1. VAAR zerado: a parcela que se perde inteira.
   const v = base?.vaar;
-  const reprovadas = (v?.reprovadas ?? []) as string[];
-  if (r.receitas.complementacaoVAAR <= 0 && v && reprovadas.length) {
+  const reprovadas = reprovadasVigentes(v);
+  const conquistado = vaarConquistado(v);
+  const emRisco = vaarEmRisco(v);
+  if (conquistado) {
+    const antes = (v?.reprovadas ?? []) as string[];
+    achados.push({
+      valor: parcelaDoVaar(i) ? brlCompact(parcelaDoVaar(i)?.valor) : "VAAR",
+      titulo: `de VAAR em ${conquistado.exercicio}`,
+      texto: `Sem VAAR em ${id.exercicio}${antes.length ? ` (${nomesCondicionalidades(antes)})` : ""}, a rede entrou na lista de habilitados de ${conquistado.exercicio} (${atoVaar(conquistado.fonte)}). Estimativa com o rateio dividido entre a lista maior; o valor oficial sai na portaria de estimativas.`,
+      pagina: 5,
+      tom: "oportunidade",
+    });
+  } else if (emRisco) {
+    achados.push({
+      valor: brlCompact(v?.complementacao),
+      titulo: `de VAAR em risco em ${emRisco.exercicio}`,
+      texto: `Recebido em ${id.exercicio}, não se repete: a rede ficou fora da lista de habilitados de ${emRisco.exercicio} (${atoVaar(emRisco.fonte)})${reprovadas.length ? `, na ${nomesCondicionalidades(reprovadas)}` : emRisco.semEvolucao ? ", por não evoluir nos indicadores" : ""}.`,
+      pagina: 5,
+      tom: "risco",
+    });
+  } else if (r.receitas.complementacaoVAAR <= 0 && v && reprovadas.length) {
     const mediana = num(v.referencia?.medianaUf);
     const emJogo = parcelaDoVaar(i);
     achados.push({
       valor: "R$ 0",
       titulo: `de VAAR em ${id.exercicio}`,
-      texto: `Reprovado ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} ${reprovadas.join(" e ")}${
+      texto: `Reprovado ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} ${reprovadas.join(" e ")}${v.seguinte ? ` também na lista de ${v.seguinte.exercicio}` : ""}${
         emJogo
           ? `; pela mediana por matrícula dos habilitados do estado, são ${brlCompact(emJogo.valor)} por ano em jogo`
           : mediana > 0
@@ -1441,6 +1559,15 @@ function achadosDoMunicipio(i: LevantamentoTemplateInput): Achado[] {
       valor: pct(vinc.aplicado(pior), 1),
       titulo: `${minusculaInicial(pior.nome)}, até o ${vinc.a.bimestre}º bimestre`,
       texto: `O mínimo anual é ${pct(pior.minimo ?? 0, 0)}: faltam ${pct((pior.minimo ?? 0) - vinc.aplicado(pior), 1).replace("%", "")} pontos a aplicar até dezembro.`,
+      pagina: 10,
+      tom: "risco",
+    });
+  } else if (vinc?.inconsistentes.length) {
+    const l = vinc.inconsistentes[0];
+    achados.push({
+      valor: pct(l.rreoInconsistente as number, 1).replace(/^-/, "−"),
+      titulo: `${minusculaInicial(l.nome)} declarada no RREO do ${vinc.a.bimestre}º bimestre`,
+      texto: "Percentual impossível de aplicação: erro de preenchimento no Anexo 14, a retificar antes do fechamento.",
       pagina: 10,
       tom: "risco",
     });
@@ -1616,11 +1743,17 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
   // ação local reverte. Prometer o que não se pode entregar é o mesmo defeito
   // do antigo "Já evidenciado", em prosa.
   const v = i.payload?.relatorio_dirigido_base?.vaar ?? null;
-  const reprovadas = (v?.reprovadas ?? []) as string[];
+  const reprovadas = reprovadasVigentes(v);
+  const conquistado = vaarConquistado(v);
+  const emRisco = vaarEmRisco(v);
 
   const vetorDeTrabalho = !v
     ? "Vetores de trabalho: conferência cadastral do Censo e acompanhamento das vinculações da educação."
-    : v.condIVEstadual
+    : conquistado
+      ? `Vetores de trabalho: o VAAR de ${conquistado.exercicio} está conquistado &mdash; manter as cinco condicionalidades e a evolução dos indicadores, que decidem o rateio &mdash; e a conferência cadastral do Censo.`
+      : emRisco
+        ? `Vetores de trabalho: recuperar a habilitação ao VAAR, perdida para ${emRisco.exercicio}${reprovadas.length ? ` (${nomesCondicionalidades(reprovadas)})` : ""}, e a conferência cadastral do Censo.`
+    : !v.seguinte && v.condIVEstadual
       ? `Vetor de trabalho: a reprovação no VAAR vem da condicionalidade IV, avaliada <b>no estado</b> &mdash; nenhuma ação municipal a reverte neste ciclo.`
       : reprovadas.length
         ? `Vetores de trabalho: ${reprovadas.length === 1 ? "a condicionalidade" : "as condicionalidades"} <b>${reprovadas.join(", ")}</b> do VAAR e a conferência cadastral do Censo.`
@@ -1646,7 +1779,7 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
     <div class="kicker">Sumário executivo</div>
     <h2>O que os números dizem &mdash;<br>e onde está a alavanca</h2>
 
-    <p class="lede">Gestor municipal de ${esc(municipio)}: ${ou(id.prefeito, "gestor não identificado na base")}.
+    <p class="lede">${ehDf(i) ? `${GESTOR_DF}.` : `Gestor municipal de ${esc(municipio)}: ${ou(id.prefeito, "gestor não identificado na base")}.`}
     Este relatório organiza a leitura do FUNDEB de ${id.exercicio} em linguagem direta: quanto o município
     recebeu, qual a estimativa para o próximo ciclo e o que precisa ser conferido nas bases oficiais
     antes de qualquer decisão.</p>
@@ -1658,11 +1791,9 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
           ? (() => {
               const o = r.projecao.otimista!;
               const a1 = o.exercicioPrimeiro ?? id.exercicio + 2;
-              const a3 = o.exercicioTerceiro ?? id.exercicio + 4;
               const v1 = receitaProjetada(i, a1, o.umAno.total);
-              const v3 = receitaProjetada(i, a3, o.tresAnos.total);
               return `${kpi(`Receita projetada ${a1}`, brlCompact(v1), `+${pct(share(v1 - rec.totalReceitas, rec.totalReceitas))} sobre ${id.exercicio}`, "up")}
-      ${kpi(`Otimista ${a3}`, brlCompact(v3), `+${pct(share(v3 - rec.totalReceitas, rec.totalReceitas))} &middot; três Censos no ritmo`)}`;
+      ${kpi(`A mais em ${a1}`, `+${brlCompact(v1 - rec.totalReceitas)}`, `sobre a receita de ${id.exercicio}`)}`;
             })()
           : `${
         r.projecao.totalGanho > 0
@@ -1686,9 +1817,17 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
       <div class="card">
         <h3>Leitura executiva</h3>
         <p style="font-size:8.2pt;line-height:1.45;color:#33454f">
-        &bull; Gestor identificado na base atual: <span class="strong">${ou(id.prefeito)}${id.partido && id.partido !== "Nao informado" ? ` (${esc(id.partido)})` : ""}</span>.<br>
+        &bull; ${ehDf(i) ? `Ente: <span class="strong">${GESTOR_DF}</span>` : `Gestor identificado na base atual: <span class="strong">${ou(id.prefeito)}${id.partido && id.partido !== "Nao informado" ? ` (${esc(id.partido)})` : ""}</span>`}.<br>
         &bull; Habilitação VAAT no exercício ${id.exercicio}: <span class="strong">${ou(perfil?.habilitacaoVaat, "não informada")}</span>.<br>
-        &bull; VAAR atual: <span class="strong">R$ ${brl(rec.complementacaoVAAR)}</span>${vaarZerado ? " &mdash; o município não captura a complementação de resultado." : "."}<br>
+        &bull; VAAR atual: <span class="strong">R$ ${brl(rec.complementacaoVAAR)}</span>${
+          conquistado
+            ? ` &mdash; e <span class="strong">habilitado para ${conquistado.exercicio}</span> (${atoVaar(conquistado.fonte)}).`
+            : emRisco
+              ? ` &mdash; <span class="strong">fora da lista de ${emRisco.exercicio}</span>.`
+              : vaarZerado
+                ? " &mdash; o município não captura a complementação de resultado."
+                : "."
+        }<br>
         &bull; ${vetorDeTrabalho}</p>
       </div>
       <div class="card">
@@ -1701,7 +1840,13 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
     <div class="insight mt-2">
       <h3>A alavanca em uma frase</h3>
       <p style="font-size:8.6pt;line-height:1.42">${pct(share(rec.receitaContribuicaoMunicipal, total), 0)} da receita vem da redistribuição do
-      fundo estadual, proporcional à matrícula ponderada${vaarZerado ? ' &mdash; e a fatia que premia resultado (VAAR) está <span class="strong">zerada</span>' : ""}.
+      fundo estadual, proporcional à matrícula ponderada${
+        vaarConquistado(i.payload?.relatorio_dirigido_base?.vaar)
+          ? ` &mdash; e a fatia que premia resultado (VAAR), zerada em ${id.exercicio}, já está <span class="strong">habilitada para ${vaarConquistado(i.payload?.relatorio_dirigido_base?.vaar)?.exercicio}</span>`
+          : vaarZerado
+            ? ' &mdash; e a fatia que premia resultado (VAAR) está <span class="strong">zerada</span>'
+            : ""
+      }.
       ${alavanca}</p>
     </div>
 
@@ -1777,6 +1922,11 @@ function paginaReceita(i: LevantamentoTemplateInput, pagina: number): string {
       if (rec.complementacaoVAAR > 0) return "";
       const v = i.payload?.relatorio_dirigido_base?.vaar;
       const reprovadas = (v?.reprovadas ?? []) as string[];
+      const conquistado = vaarConquistado(v);
+      if (conquistado) {
+        return `<p class="small mt-1">O município não recebeu VAAR em ${ou(v?.exercicio, "")}${reprovadas.length ? `, reprovado ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} <b>${reprovadas.join(", ")}</b>` : ""},
+    e <b>já está habilitado para ${conquistado.exercicio}</b> (${atoVaar(conquistado.fonte)})&nbsp;&mdash; detalhamento na página seguinte.</p>`;
+      }
       if (!v || !reprovadas.length) {
         return `<p class="small mt-1">O município não captura hoje a complementação VAAR (vinculada a
     resultados). A Parte I detalha as condicionalidades de habilitação.</p>`;
@@ -1793,9 +1943,9 @@ function paginaReceita(i: LevantamentoTemplateInput, pagina: number): string {
       <div>
         <div class="sec-label">Identificação do ente</div>
         <table class="tb">
-          <tr><td>Município</td><td class="r"><b>${esc(municipio)}</b></td></tr>
+          <tr><td>${ehDf(i) ? "Ente" : "Município"}</td><td class="r"><b>${ehDf(i) ? "Distrito Federal" : esc(municipio)}</b></td></tr>
           <tr><td>Código IBGE</td><td class="r">${esc(id.codigoIBGE)}</td></tr>
-          <tr><td>Gestor municipal</td><td class="r">${ou(id.prefeito)}${id.partido && id.partido !== "Nao informado" ? ` (${esc(id.partido)})` : ""}</td></tr>
+          <tr><td>${ehDf(i) ? "Gestão" : "Gestor municipal"}</td><td class="r">${ehDf(i) ? GESTOR_DF : `${ou(id.prefeito)}${id.partido && id.partido !== "Nao informado" ? ` (${esc(id.partido)})` : ""}`}</td></tr>
           <tr><td>Mesorregião</td><td class="r">${ou(id.mesorregiao)}</td></tr>
           <tr><td>Microrregião</td><td class="r">${ou(id.microrregiao)}</td></tr>
           <tr><td>Base legal</td><td class="r">Lei nº 14.113/2020 (Novo FUNDEB)</td></tr>
@@ -1844,7 +1994,7 @@ function paginaProjecao(i: LevantamentoTemplateInput, pagina: number): string {
   // As parcelas do potencial — `fundeb-ganho-composto.ts`. JSON arquivado antes
   // da composição não as traz; a página cai então para a leitura por componente.
   const parcelas = p.parcelas ?? [];
-  const rotuloNatureza: Record<string, string> = { apurado: "apurado", referencia: "referência", cenario: "cenário" };
+  const rotuloNatureza: Record<string, string> = { apurado: "apurado", referencia: "referência", cenario: "cenário", habilitado: "habilitado · já conquistado" };
   // O cenário otimista usa as mesmas alavancas, com as matrículas no ritmo de
   // uma em cada dez redes. Sai ao lado do potencial, parcela por parcela, para
   // ficar à vista de onde vem a diferença — e que ela é deste município.
@@ -1924,7 +2074,12 @@ function paginaProjecao(i: LevantamentoTemplateInput, pagina: number): string {
       <p style="font-size:7.9pt;line-height:1.4"><b>As parcelas não têm a mesma natureza</b>, e por isso saem
       separadas. <b>Apurado</b> é conta fechada sobre a matrícula que o próprio município declarou &mdash; e
       <b>não é valor perdido comprovado</b>. <b>Referência</b> é o que os habilitados do estado receberam por
-      matrícula; o rateio depende da evolução de cada rede. <b>Cenário</b> é meta, com o critério impresso na Parte V.
+      matrícula; o rateio depende da evolução de cada rede. <b>Cenário</b> é meta, com o critério impresso na Parte V.${
+        parcelas.some((x) => x.natureza === "habilitado")
+          ? ` <b>Habilitado</b> é o VAAR que a rede já conquistou para o exercício seguinte: a habilitação está publicada, o
+      valor não &mdash; e não é ganho do trabalho.`
+          : ""
+      }
       Nenhuma é receita garantida; todas têm conta que se refaz.</p>
     </div>`
     : `<div class="note mt-1">
@@ -2047,21 +2202,44 @@ function paginaVaar(i: LevantamentoTemplateInput, pagina: number): string {
   const v = i.payload?.relatorio_dirigido_base?.vaar;
   const ref = v?.referencia;
   const habilitado = v?.habilitado === true;
-  const reprovadas = (v?.reprovadas ?? []) as Condicionalidade[];
+  const reprovadas = reprovadasVigentes(v) as Condicionalidade[];
+  const conquistado = vaarConquistado(v);
+  const emRisco = vaarEmRisco(v);
+  const seguinte = v?.seguinte ?? null;
+  const antes = (v?.reprovadas ?? []) as string[];
 
-  const faixaStatus = !v
+  const semListaDf = !v && ehDf(i);
+  const faixaStatus = semListaDf
+    ? `<div class="status"><span class="dot"></span> VAAR do Distrito Federal: R$ 0 em ${id.exercicio}; condicionalidades a conferir na portaria do FNDE</div>`
+    : !v
     ? `<div class="status"><span class="dot"></span> Situação no VAAR não disponível nas bases consultadas</div>`
+    : conquistado
+      ? `<div class="status good"><span class="dot"></span> Habilitado ao VAAR ${conquistado.exercicio} &middot; ${atoVaar(conquistado.fonte)}${
+          antes.length ? ` &middot; em ${ou(v.exercicio, "")}, reprovado ${antes.length === 1 ? "na condicionalidade" : "nas condicionalidades"} ${antes.join(" e ")}` : ""
+        }</div>`
+      : emRisco
+        ? `<div class="status bad"><span class="dot"></span> Fora da lista de habilitados ao VAAR ${emRisco.exercicio} &middot; ${
+            reprovadas.length ? `reprovado ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} ${reprovadas.join(" e ")}` : "sem evolução nos indicadores"
+          } &middot; recebeu em ${ou(v.exercicio, "")}</div>`
+        : seguinte && !seguinte.habilitado
+          ? `<div class="status bad"><span class="dot"></span> Não habilitado ao VAAR ${ou(seguinte.exercicio, "")} &middot; ${
+              reprovadas.length === 0
+                ? "sem evolução nos indicadores"
+                : reprovadas.length === 1
+                  ? `reprovado na condicionalidade ${reprovadas[0]}`
+                  : `reprovado em ${reprovadas.length} condicionalidades`
+            }</div>`
     : habilitado
       ? `<div class="status good"><span class="dot"></span> Habilitado ao VAAR ${ou(v.exercicio, "")}${
           v.beneficiario ? ` &middot; beneficiário do rateio` : " &middot; sem repasse por ausência de evolução"
-        }</div>`
+        }${seguinte?.habilitado ? ` &middot; segue habilitado para ${seguinte.exercicio}` : ""}</div>`
       : `<div class="status bad"><span class="dot"></span> Não habilitado ao VAAR ${ou(v.exercicio, "")} &middot; ${
           reprovadas.length === 1
             ? `reprovado na condicionalidade ${reprovadas[0]}`
             : `reprovado em ${reprovadas.length} condicionalidades`
         }</div>`;
 
-  const agenda = reprovadas.length
+  const agenda = reprovadas.length && !conquistado
     ? `<div class="sec-label" style="margin-top:.16in">Agenda para recuperar a parcela</div>
        <table class="tb">
          <tr><th>Condicionalidade</th><th>Providência</th></tr>
@@ -2107,7 +2285,11 @@ function paginaVaar(i: LevantamentoTemplateInput, pagina: number): string {
        <div class="status ${inabilitadoVaat ? "bad" : "good"}"><span class="dot"></span>
        Habilitação VAAT ${ou(t?.exercicio ?? id.exercicio, "")}: ${esc(habilitacaoVaat)}</div>
        ${
-         t && num(t.minimo) > 0
+         t && num(t.minimo) > 0 && num(t.proprio) <= 0
+           ? `<p class="small mt-1">O VAAT próprio desta rede não consta da tabela do FNDE usada nesta emissão${
+               ehDf(i) ? " &mdash; ela traz as redes municipais, e o DF calcula o seu na esfera estadual" : ""
+             }. Sem ele não há distância até o mínimo a mostrar; a receita de ${id.exercicio} não traz complementação VAAT.</p>`
+           : t && num(t.minimo) > 0
            ? `<div class="grid-3 mt-1">
                 ${kpi("VAAT próprio", `R$ ${brl(t.proprio)}`, "por aluno, antes da complementação")}
                 ${kpi("VAAT-MIN", `R$ ${brl(t.minimo)}`, `patamar garantido em ${ou(t.exercicio, "—")}`)}
@@ -2163,7 +2345,12 @@ function paginaVaar(i: LevantamentoTemplateInput, pagina: number): string {
 
     ${faixaStatus}
 
-    <div class="grid-4 mt-1">
+    ${semListaDf ? `<p class="small mt-1">O VAAR alcança as redes públicas que cumprem as cinco condicionalidades &mdash;
+    estaduais e a distrital também, não só as municipais. A portaria de ${id.exercicio} não destina VAAR ao Distrito Federal.
+    As listas de habilitação e de rateio gravadas no sistema são as das redes municipais, e por isso esta página não
+    compara o DF com mediana nem coeficiente: a situação do DF em cada condicionalidade se confere na portaria do FNDE.</p>` : ""}
+
+    <div class="grid-4 mt-1"${semListaDf ? ' style="display:none"' : ""}>
       ${kpi(
         "VAAR recebido",
         num(v?.complementacao) > 0 ? brlCompact(v?.complementacao) : "R$ 0",
@@ -2177,7 +2364,9 @@ function paginaVaar(i: LevantamentoTemplateInput, pagina: number): string {
       )}
       ${
         parcelaDoVaar(i)
-          ? kpi("Referência para esta rede", brlCompact(parcelaDoVaar(i)?.valor), "mediana por matrícula dos habilitados do estado", "up")
+          ? conquistado
+            ? kpi(`VAAR estimado ${conquistado.exercicio}`, brlCompact(parcelaDoVaar(i)?.valor), "rateio dividido entre os habilitados do ano", "up")
+            : kpi("Referência para esta rede", brlCompact(parcelaDoVaar(i)?.valor), seguinte ? `mediana por matrícula, diluída para ${ou(seguinte.exercicio, "")}` : "mediana por matrícula dos habilitados do estado", "up")
           : kpi("Mediana nacional", num(ref?.medianaNacional) > 0 ? brlCompact(ref?.medianaNacional) : "—", "entre os beneficiados do país")
       }
       ${kpi(
@@ -2304,6 +2493,7 @@ function paginaRede(i: LevantamentoTemplateInput, pagina: number): string {
     { nome: "Educação Infantil", valor: num(etapa?.educacaoInfantil), rotulo: int(etapa?.educacaoInfantil) },
     { nome: "Educação Especial", valor: num(etapa?.educacaoEspecial), rotulo: int(etapa?.educacaoEspecial) },
     { nome: "EJA", valor: num(etapa?.eja), rotulo: int(etapa?.eja) },
+    ...(ehDf(i) ? [{ nome: "Ensino Médio", valor: num(etapa?.ensinoMedio), rotulo: int(etapa?.ensinoMedio) }] : []),
   ]);
 
   const integralTotal = num(edu.matriculas_tempo_integral);
@@ -2333,8 +2523,11 @@ function paginaRede(i: LevantamentoTemplateInput, pagina: number): string {
         ${porEtapa}
         <p class="micro" style="margin-top:.05in">Detalhe: creche ${int(edu.matriculas_creche)} &middot; pré-escola ${int(edu.matriculas_pre_escola)} &middot;
         anos iniciais ${int(edu.matriculas_fundamental_ai)} &middot; anos finais ${int(edu.matriculas_fundamental_af)}.
-        Ensino Médio (${int(edu.matriculas_ensino_medio_total)}) é rede estadual/federal e não compõe o FUNDEB municipal.
-        Fundamental, Infantil e EJA somam o total da rede; educação especial é recorte transversal e já está
+        ${ehDf(i)
+          ? `No Distrito Federal o Ensino Médio é da própria rede e entra no FUNDEB. A rede pública do DF inclui a federal (IFB, Colégio Militar), que é pouca: 1,8% das matrículas públicas no Censo de 2022.
+        Fundamental, Infantil, Médio e EJA somam o total da rede;`
+          : `Ensino Médio (${int(edu.matriculas_ensino_medio_total)}) é rede estadual/federal e não compõe o FUNDEB municipal.
+        Fundamental, Infantil e EJA somam o total da rede;`} educação especial é recorte transversal e já está
         contada nas etapas &mdash; por isso as quatro barras somam mais que ${int(matriculas)}.</p>
       </div>
       <div class="card">
@@ -2578,8 +2771,10 @@ function paginaIdeb(i: LevantamentoTemplateInput, pagina: number): string {
       ${cartaoIdeb("Anos finais", ultimoVerificado(r.idebAnosFinais))}
     </div>
     <p class="small mt-1">O IDEB pesa duas vezes: na aprendizagem e no acesso ao VAAR, cujo rateio premia a
-    evolução do indicador &mdash; rede que não avança deixa de receber mesmo habilitada. Ensino Médio (rede estadual) é
-    informativo e não compõe o FUNDEB municipal.</p>
+    evolução do indicador &mdash; rede que não avança deixa de receber mesmo habilitada. ${ehDf(i)
+      ? `No DF o Ensino Médio é da rede distrital e entra no FUNDEB${(() => { const em = ultimoVerificado(r.idebEnsinoMedio); return em ? `: IDEB ${num(em.idebVerificado).toFixed(1).replace(".", ",")} em ${em.ano} na rede pública` : ""; })()}.`
+      : `Ensino Médio (rede estadual) é
+    informativo e não compõe o FUNDEB municipal.`}</p>
 
     <div class="divider"></div>
 
@@ -2854,11 +3049,17 @@ function paginaConformidade(i: LevantamentoTemplateInput, pagina: number): strin
   ${cabecalho(municipio, "Parte IV · Vinculações da educação")}
   <div class="page-body">
     <div class="kicker">Parte IV &middot; O que precisa ser cumprido para usar o recurso</div>
-    <div class="status"><span class="dot"></span> Declaração do município ao SIOPE não localizada</div>
+    ${ehDf(i)
+      ? `<div class="status"><span class="dot"></span> Vinculações do DF não lidas nesta emissão</div>
+    <p class="small mt-1">A base do SIOPE usada pelo sistema é a das declarações municipais. O Distrito Federal declara
+    ao SIOPE na esfera estadual, e essa declaração não entrou nesta emissão &mdash; a falta aqui é da base consultada,
+    não da declaração do DF. Os 25% de MDE e os 70% do fundo em remuneração devem ser conferidos no SIOPE estadual
+    e no RREO do Governo do Distrito Federal.</p>`
+      : `<div class="status"><span class="dot"></span> Declaração do município ao SIOPE não localizada</div>
     <p class="small mt-1">O SIOPE não devolveu indicadores para este município nos dois últimos exercícios.
     A ausência de declaração é, em si, um achado: o art. 38, §1º da Lei nº 14.113/2020 condiciona
     transferências voluntárias e operações de crédito ao registro no sistema em até 30 dias do encerramento
-    de cada bimestre.</p>
+    de cada bimestre.</p>`}
   </div>
   ${rodape(pagina)}
 </section>`;
@@ -3355,7 +3556,7 @@ function paginaMetodo(i: LevantamentoTemplateInput, pagina: number): string {
   const vaarZerado = rec.complementacaoVAAR <= 0;
   const rede = redeMunicipal(i);
   const v = i.payload?.relatorio_dirigido_base?.vaar ?? null;
-  const reprovadas = (v?.reprovadas ?? []) as string[];
+  const reprovadas = reprovadasVigentes(v);
   const janela = janelaRetificacao(i);
 
   // As quatro frentes não são catálogo de serviço: são as quatro portas por
@@ -3381,7 +3582,11 @@ function paginaMetodo(i: LevantamentoTemplateInput, pagina: number): string {
       "Condicionalidades do VAAR",
       "aferição anual, recomeça do zero a cada exercício",
       "Diagnóstico item a item das cinco condicionalidades do art. 14, §1º e plano de correção para cada uma que reprova, com a evidência que o FNDE exige.",
-      vaarZerado && reprovadas.length
+      vaarConquistado(v)
+        ? `Reprovar em uma zera a parcela inteira. Aqui a rede corrigiu o que reprovava e está habilitada para ${vaarConquistado(v)?.exercicio}: manter é rotina anual, não conquista definitiva.`
+        : vaarEmRisco(v)
+          ? `Reprovar em uma zera a parcela inteira, e foi o que aconteceu na lista de ${vaarEmRisco(v)?.exercicio}${reprovadas.length ? `: <b>${reprovadas.join(", ")}</b>` : ""}. A parcela recebida em ${id.exercicio} não se repete sem nova habilitação.`
+      : vaarZerado && reprovadas.length
         ? `Reprovar em uma zera a parcela inteira. Aqui a reprovação é ${reprovadas.length === 1 ? "na condicionalidade" : "nas condicionalidades"} <b>${reprovadas.join(", ")}</b>, e a habilitação depende de corrigir só isso.`
         : vaarZerado
           ? "Reprovar em uma zera a parcela inteira, e o município não captura a complementação de resultado neste exercício."
@@ -3477,7 +3682,7 @@ function paginaDecisao(i: LevantamentoTemplateInput, pagina: number): string {
   const rec = r.receitas;
 
   const v = i.payload?.relatorio_dirigido_base?.vaar ?? null;
-  const reprovadas = (v?.reprovadas ?? []) as string[];
+  const reprovadas = reprovadasVigentes(v);
   const vaarZerado = rec.complementacaoVAAR <= 0;
   const medianaUf = num(v?.referencia?.medianaUf);
 
@@ -3497,7 +3702,16 @@ function paginaDecisao(i: LevantamentoTemplateInput, pagina: number): string {
 
   // Só entra o que a fonte já sustenta hoje. Nenhuma linha aqui projeta.
   const custos: string[] = [];
-  if (vaarZerado) {
+  const emRiscoVaar = vaarEmRisco(v);
+  if (emRiscoVaar) {
+    custos.push(
+      `O <b>VAAR de ${brlCompact(v?.complementacao)} não se repete em ${emRiscoVaar.exercicio}</b>: a rede ficou fora da lista de habilitados${
+        reprovadas.length ? ` na ${reprovadas.length === 1 ? "condicionalidade" : "condicionalidades"} <b>${reprovadas.join(", ")}</b>` : ""
+      }. Sem nova habilitação, a parcela inteira sai da receita.`,
+    );
+  }
+  // Quem já está habilitado para o exercício seguinte não tem custo de VAAR a declarar.
+  if (vaarZerado && !vaarConquistado(v)) {
     custos.push(
       `O <b>VAAR continua em R$ 0</b> no exercício seguinte se ${
         reprovadas.length
@@ -3718,6 +3932,13 @@ function paginaCaderno(i: LevantamentoTemplateInput, pagina: number): string {
 
 // ── Montagem ────────────────────────────────────────────────────────────────
 
+/** Brasília: o ente é o Distrito Federal, sem prefeitura nem rede municipal. */
+function ehDf(i: LevantamentoTemplateInput): boolean {
+  return ehDistritoFederal(i.relatorio.identificacao.codigoIBGE);
+}
+
+const GESTOR_DF = "Governo do Distrito Federal &middot; Secretaria de Estado de Educação";
+
 export function generateLevantamentoHtml(input: LevantamentoTemplateInput): string {
   const id = input.relatorio.identificacao;
 
@@ -3741,10 +3962,11 @@ export function generateLevantamentoHtml(input: LevantamentoTemplateInput): stri
     paginaCaderno,
   ].map((fn, indice) => fn(input, indice + 1));
 
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Levantamento FUNDEB &mdash; ${esc(id.municipioNome)}/${esc(id.uf)} | Global Sync</title>
 <style>${CSS}</style></head><body>
 ${paginas.join("\n\n")}
 </body></html>`;
+  return ehDf(input) ? adaptarAoDistritoFederal(html) : html;
 }

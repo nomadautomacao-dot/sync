@@ -1,3 +1,5 @@
+import { ehDistritoFederal } from './distrito-federal';
+import { adaptarAoDistritoFederal } from './relatorio-distrito-federal';
 import type { Page } from 'playwright';
 import { lerJsonDeDados } from './dados-arquivo';
 import { getEscolasTerritorio } from './escolas-territorio';
@@ -16,6 +18,9 @@ export const ufDe=(m:Municipality)=>m.microrregiao?.mesorregiao?.UF?.sigla??m['r
 
 /** A camada visual é aplicada antes das verificações de completude e corte.
  * Somente a capa é recomposta; nenhum bloco técnico ou linha de dados é removido. */
+// O nome do município fica sobre um recorte da cor do papel: nome comprido
+// ("São Domingos do Maranhão") entra na área do mapa, e verde da marca sobre
+// o verde do contorno some.
 export async function applyReportVisualTheme(page:Page, municipalitySlug:string) {
   await page.emulateMedia({media:'print'});
   const before=await page.evaluate(()=>{
@@ -45,7 +50,9 @@ export async function applyReportVisualTheme(page:Page, municipalitySlug:string)
   const stats=[...principal,...apoio].slice(0,3);
   const city=municipality?.nome??before.city;
   const uf=municipality?ufDe(municipality):'';
-  const content=`<div class="rv-brand"><b>GLOBAL SYNC<span>INTELIGÊNCIA MUNICIPAL</span></b><span>${esc(before.conf||'RELATÓRIO MUNICIPAL')}</span></div><div class="rv-heading"><div class="rv-kicker">${esc(before.tag||'DIAGNÓSTICO E PLANEJAMENTO')}</div><h1>${esc(before.title).replace(/\n/g,'<br>')}</h1><h2 style="font-size:${city.length>30?29:city.length>21?35:46}px">${esc(city)}</h2><div class="rv-state">${esc(uf)}${municipality?` / IBGE ${municipality.id}`:''}</div><p>${esc(before.subtitle)}</p></div><div class="rv-map">${map}</div><div class="rv-map-label">${boundary?`IBGE · contorno municipal simplificado<br>${points.length} ${points.length===1?'ponto escolar':'pontos escolares'} · Censo ${territory?.ano??'N/D'}<br>Pontos indicam localização, sem classificação de desempenho.`:'Cartografia não disponível nesta emissão.'}</div><div class="rv-bottom"><div class="rv-stats">${stats.map(x=>`<div${x.destaque?' class="rv-destaque"':''}><b${x.destaque&&x.value.length>13?' style="font-size:34px"':''}>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join('')}</div>${before.note?`<p class="rv-note">${esc(before.note)}</p>`:''}<div class="rv-meta">${esc(before.footer).replace(/\n/g,' · ')}</div><div class="rv-signature">GLOBAL SYNC / EDIÇÃO VISUAL ${REPORT_VISUAL_VERSION}</div></div>`;
+  const capa=`<div class="rv-brand"><b>GLOBAL SYNC<span>INTELIGÊNCIA MUNICIPAL</span></b><span>${esc(before.conf||'RELATÓRIO MUNICIPAL')}</span></div><div class="rv-heading"><div class="rv-kicker">${esc(before.tag||'DIAGNÓSTICO E PLANEJAMENTO')}</div><h1>${esc(before.title).replace(/\n/g,'<br>')}</h1><h2 style="font-size:${city.length>30?29:city.length>21?35:46}px"><span>${esc(city)}</span></h2><div class="rv-state">${esc(uf)}${municipality?` / IBGE ${municipality.id}`:''}</div><p>${esc(before.subtitle)}</p></div><div class="rv-map">${map}</div><div class="rv-map-label">${boundary?`IBGE · contorno municipal simplificado<br>${territory?`${points.length} ${points.length===1?'ponto escolar':'pontos escolares'} · Censo ${territory.ano}<br>Pontos indicam localização, sem classificação de desempenho.`:'Localização das escolas não disponível nesta emissão.'}`:'Cartografia não disponível nesta emissão.'}</div><div class="rv-bottom"><div class="rv-stats">${stats.map(x=>`<div${x.destaque?' class="rv-destaque"':''}><b${x.destaque&&x.value.length>13?' style="font-size:34px"':''}>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join('')}</div>${before.note?`<p class="rv-note">${esc(before.note)}</p>`:''}<div class="rv-meta">${esc(before.footer).replace(/\n/g,' · ')}</div><div class="rv-signature">GLOBAL SYNC / EDIÇÃO VISUAL ${REPORT_VISUAL_VERSION}</div></div>`;
+  // Brasília é o Distrito Federal: a capa não fala em município nem em contorno municipal.
+  const content=ehDistritoFederal(municipality?.id)?adaptarAoDistritoFederal(capa):capa;
   await page.addStyleTag({content:REPORT_VISUAL_CSS});
   await page.evaluate(({version,content,hasCover})=>{
     document.documentElement.dataset.reportVisual=version;
@@ -82,7 +89,7 @@ html[data-report-visual] .rv-cover:before,html[data-report-visual] .rv-cover:aft
 .rv-cover .rv-brand{position:absolute;top:6%;left:7.5%;right:7.5%;display:flex;align-items:center;justify-content:space-between;z-index:2;font:10px Arial;letter-spacing:1px;color:#59736b}
 .rv-cover .rv-brand b{color:#183f48;font-size:15px;font-weight:bold}.rv-cover .rv-brand b span{display:block;font-size:7px;margin-top:7px;font-weight:normal;letter-spacing:1.4px}.rv-cover .rv-brand>span{border:1px solid #b5c7bb;border-radius:18px;padding:8px 11px;max-width:42%;font-size:8px}
 .rv-cover .rv-heading{position:absolute;top:15%;left:7.5%;right:7.5%;z-index:2}.rv-cover .rv-kicker{color:#2f7d70;font:bold 9px Arial;letter-spacing:1.5px;margin-bottom:15px;max-width:95%}
-.rv-cover h1{font:500 36px/1.07 Arial!important;letter-spacing:-1.1px!important;color:#183f48!important;margin:0!important;max-width:100%!important}.rv-cover h2{font-family:Arial;line-height:1.05;font-weight:500;letter-spacing:-1.3px;color:#23806f!important;margin:18px 0 9px!important;max-width:100%}.rv-cover .rv-state{font:10px Arial;letter-spacing:2px;color:#59736b}
+.rv-cover h1{font:500 36px/1.07 Arial!important;letter-spacing:-1.1px!important;color:#183f48!important;margin:0!important;max-width:100%!important}.rv-cover h2{font-family:Arial;line-height:1.05;font-weight:500;letter-spacing:-1.3px;color:#23806f!important;margin:18px 0 9px!important;max-width:100%}.rv-cover h2 span{background:#f2f6f1;padding:0 .14em 0 0;border-radius:0 6px 6px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}.rv-cover .rv-state{font:10px Arial;letter-spacing:2px;color:#59736b}
 .rv-cover .rv-heading>p{font:11px/1.55 Arial;color:#48605a;max-width:35%;margin-top:19px}
 .rv-cover .rv-map{position:absolute;top:28%;right:1%;width:66%;height:44%;z-index:1}.rv-cover .rv-map svg{height:100%;width:100%}.rv-cover .rv-map-label{position:absolute;top:63%;left:7.5%;max-width:29%;font:8px/1.65 Arial;color:#6a827a;z-index:2}
 .rv-cover .rv-bottom{position:absolute;left:7.5%;right:7.5%;bottom:4.5%;z-index:2}/* A capa é clara, e os números ficam numa placa escura no pé. Já foi o

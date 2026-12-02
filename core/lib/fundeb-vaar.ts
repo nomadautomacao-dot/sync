@@ -77,6 +77,36 @@ export interface SituacaoVaar {
    */
   habilitadoSemRepasse: boolean;
   referencia: ReferenciaVaar;
+  /**
+   * A habilitação do exercício seguinte, quando o FNDE já a publicou — ver
+   * `getHabilitacaoVaar`. `null` enquanto a portaria não sai.
+   */
+  seguinte?: HabilitacaoVaar | null;
+}
+
+/**
+ * Resultado da habilitação ao VAAR de um exercício, antes de sair o valor.
+ *
+ * O FNDE publica a habilitação em novembro (Portaria FNDE nº 1.068/2026 para
+ * 2027) e o rateio só no fim de dezembro. Nesse intervalo o relatório de 2026
+ * diria "reprovado" sobre uma rede que já está na lista do ano seguinte — e
+ * ofereceria recuperar o que ela já recuperou. Em 2026 ficaram 3.067
+ * municípios habilitados; para 2027 são 4.671.
+ */
+export interface HabilitacaoVaar {
+  exercicio: number;
+  fonte: string;
+  habilitado: boolean;
+  /** As condicionalidades que reprovaram. Vazio quando habilitado. */
+  reprovadas: Condicionalidade[];
+  /** Cumpriu as cinco e não evoluiu em nenhum indicador. */
+  semEvolucao: boolean;
+}
+
+interface ArquivoHabilitacao {
+  exercicio?: number;
+  fonte?: string;
+  municipios?: Record<string, { habilitado?: boolean; reprovadas?: Condicionalidade[]; semEvolucao?: boolean }>;
 }
 
 interface RegistroMunicipio {
@@ -110,6 +140,50 @@ function carregar(exercicio:number): ArquivoVaar | null {
     if(dado.exercicio!==exercicio)return null;
     arquivos.set(exercicio,{mtime,dado}); return dado;
   }catch{return null;}
+}
+
+const habilitacoes = new Map<number, ArquivoHabilitacao | null>();
+function carregarHabilitacao(exercicio: number): ArquivoHabilitacao | null {
+  if (habilitacoes.has(exercicio)) return habilitacoes.get(exercicio) ?? null;
+  let dado: ArquivoHabilitacao | null = null;
+  try {
+    const lido = JSON.parse(readFileSync(join(process.cwd(), "data", "fnde", `vaar-habilitacao-${exercicio}.json`), "utf8")) as ArquivoHabilitacao;
+    dado = lido.exercicio === exercicio ? lido : null;
+  } catch {
+    dado = null;
+  }
+  habilitacoes.set(exercicio, dado);
+  return dado;
+}
+
+/** A habilitação ao VAAR de `exercicio`, se a portaria já saiu. */
+export function getHabilitacaoVaar(codigoIBGE: string, exercicio: number): HabilitacaoVaar | null {
+  const arquivo = carregarHabilitacao(exercicio);
+  const registro = arquivo?.municipios?.[codigoIBGE.replace(/\D/g, "")];
+  if (!arquivo || !registro) return null;
+  return {
+    exercicio,
+    fonte: arquivo.fonte ?? `FNDE — habilitação à complementação VAAR ${exercicio}`,
+    habilitado: registro.habilitado === true,
+    reprovadas: registro.reprovadas ?? [],
+    semEvolucao: registro.semEvolucao === true,
+  };
+}
+
+/** Códigos dos municípios habilitados em `exercicio` — vazio se a portaria não saiu. */
+export function listarHabilitadosVaar(exercicio: number): string[] {
+  const arquivo = carregarHabilitacao(exercicio);
+  return Object.entries(arquivo?.municipios ?? {})
+    .filter(([, r]) => r.habilitado === true)
+    .map(([codigo]) => codigo);
+}
+
+/** Todos os beneficiários do país em `exercicio`, com o valor. */
+export function listarBeneficiariosVaarNacional(exercicio: number): Array<{ codigoIBGE: string; complementacao: number }> {
+  const arquivo = carregar(exercicio);
+  return Object.entries(arquivo?.municipios ?? {})
+    .filter(([, r]) => r.beneficiario === true && (r.complementacao ?? 0) > 0)
+    .map(([codigoIBGE, r]) => ({ codigoIBGE, complementacao: r.complementacao ?? 0 }));
 }
 
 function mediana(valores: number[]): number {
@@ -226,5 +300,6 @@ export function getSituacaoVaar(codigoIBGE: string, exercicio = new Date().getFu
       ufBeneficiadas: estatisticaUf?.beneficiadas ?? 0,
       ufAvaliadas: estatisticaUf?.avaliadas ?? 0,
     },
+    seguinte: getHabilitacaoVaar(digits, (arquivo.exercicio ?? exercicio) + 1),
   };
 }

@@ -48,4 +48,13 @@ describe("Padrão Global", () => {
     // (Senhor do Bonfim +287% de 2023 a 2026) seria várias vezes maior.
     expect(padraoGlobal()!.porAno).toBeLessThan(0.5);
   });
+
+  it("o ano do contrato vai no melhor ano do maior caso atendido", () => {
+    const p = padraoGlobal()!;
+    // Senhor do Bonfim (9.194 matrículas em 2022): +34% de matrícula ponderada
+    // no melhor ano. Um ano que um cliente fez, não a média dos casos.
+    expect(p.casoAltaPerformance).toBe("Senhor do Bonfim/BA");
+    expect(p.altaPerformance).toBeCloseTo(0.34, 2);
+    expect(p.altaPerformance).toBeGreaterThan(p.porAno);
+  });
 });

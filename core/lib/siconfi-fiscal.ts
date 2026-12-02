@@ -1,3 +1,5 @@
+import { idEnteSiconfi } from "./distrito-federal";
+
 const CACHE_TTL_MS = 1000 * 60 * 60 * 12;
 const SICONFI_BASE_URL = "https://apidatalake.tesouro.gov.br/ords/siconfi/tt";
 
@@ -134,6 +136,9 @@ function isPrefeituraInstitution(value?: string | null) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+  // No DF entregam cinco instituições pelo mesmo id_ente; a que responde pela
+  // rede é o Governo do Distrito Federal, não a Câmara, o TCDF ou a Defensoria.
+  if (/camara legislativa|tribunal de contas|defensoria/.test(normalized)) return false;
   return normalized.includes("prefeitura municipal") || !normalized.includes("camara de vereadores");
 }
 
@@ -313,7 +318,8 @@ export async function getSiconfiFiscalRecord(
     return cached?.data ?? null;
   }
 
-  const entregas = await resolveEntregas(digits, exercicio);
+  const ente = idEnteSiconfi(digits);
+  const entregas = await resolveEntregas(ente, exercicio);
 
   if (!entregas.dca && !entregas.rgf && !entregas.rreo) {
     fiscalCache.set(cacheKey, { loadedAt: Date.now(), data: null });
@@ -321,9 +327,9 @@ export async function getSiconfiFiscalRecord(
   }
 
   const [dcaItems, rgfItems, rreoItems] = await Promise.all([
-    entregas.dca ? fetchDca(digits, entregas.dca.exercicio).catch(() => []) : Promise.resolve([]),
-    entregas.rgf ? fetchRgf(digits, entregas.rgf).catch(() => []) : Promise.resolve([]),
-    entregas.rreo ? fetchRreo(digits, entregas.rreo).catch(() => []) : Promise.resolve([]),
+    entregas.dca ? fetchDca(ente, entregas.dca.exercicio).catch(() => []) : Promise.resolve([]),
+    entregas.rgf ? fetchRgf(ente, entregas.rgf).catch(() => []) : Promise.resolve([]),
+    entregas.rreo ? fetchRreo(ente, entregas.rreo).catch(() => []) : Promise.resolve([]),
   ]);
 
   const instituicao =
@@ -438,3 +444,4 @@ export async function getSiconfiFiscalRecord(
 
   return record;
 }
+

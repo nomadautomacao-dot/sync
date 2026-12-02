@@ -1,4 +1,5 @@
 import { lerJsonDeDados } from "@/core/lib/dados-arquivo";
+import { CODIGO_IBGE_DF } from "./distrito-federal";
 
 export interface InepCensoMunicipalRecord {
   anoReferencia: number;
@@ -132,8 +133,38 @@ function getInepCensoMunicipalRecordByYear(
 
   return {
     anoReferencia,
-    ...record,
+    ...(digits === CODIGO_IBGE_DF ? comoRedeDistrital(record) : record),
   };
+}
+
+/**
+ * O Distrito Federal não tem rede municipal: a rede que o FUNDEB do DF paga é
+ * a distrital, que o Inep classifica como dependência "estadual". Lido como
+ * município, Brasília saía com zero matrícula, zero escola e um relatório
+ * inteiro dividido por zero.
+ *
+ * A base guarda total, pública e municipal — não a estadual. No DF a pública é
+ * a distrital mais a rede federal (IFB, Colégio Militar), e a federal é pouca:
+ * 8.280 de 448.012 matrículas públicas no Censo de 2022 (1,8%), medido na
+ * sinopse por dependência. Por isso a pública faz as vezes da "municipal" aqui,
+ * e o relatório diz isso. Os indicadores de infraestrutura só existem para a
+ * rede municipal; zerados, diriam "0% das escolas com água" — saem da conta.
+ */
+export function comoRedeDistrital<T extends Record<string, unknown>>(registro: T): T {
+  const saida: Record<string, unknown> = { ...registro };
+  for (const chave of Object.keys(registro)) {
+    if (/^escolas(Com|Sem|Infra)/.test(chave)) {
+      delete saida[chave];
+      continue;
+    }
+    if (!/Municipa(l|is)/.test(chave)) continue;
+    const publica = [
+      chave.replace("Municipais", "Publicas").replace("Municipal", "Publica"),
+      chave.replace("Municipais", "Publicos"),
+    ].find((c) => c in registro);
+    if (publica) saida[chave] = registro[publica];
+  }
+  return saida as T;
 }
 
 export function getInepCensoMunicipalHistory(codigoIBGE: string) {

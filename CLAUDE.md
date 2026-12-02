@@ -204,6 +204,7 @@ tiveram consumidor e foram removidas.
 | `/api/modulos/dossies/demanda` | GET/POST | Dossiê da Demanda — coortes do Registro Civil, cobertura por faixa, creche |
 | `/api/modulos/dossies/equidade` | GET/POST | Dossiê da Equidade — cor/raça em série, corrente de três elos, territórios |
 | `/api/modulos/dossies/comparativo` | GET/POST | Dossiê Comparativo — cada indicador contra a coorte de porte semelhante |
+| `/api/modulos/dossies/mao-de-obra` | GET/POST | Dossiê da Mão de Obra — levantamento para a terceirização de mão de obra (seção 5). O `GET` não varre o PNCP |
 | `/api/modulos/contrato-fundeb` | POST | Monta contrato a partir do levantamento |
 | `/api/modulos/slides` | GET | Templates de apresentação |
 | `/api/modulos/slides/gerar` | POST | Gera o deck em PDF |
@@ -339,6 +340,11 @@ consequências que andam junto com isso:
 | `tse-prefeitos.ts` | Dados de prefeitos eleitos (TSE) |
 | `python-runtime.ts` | Executor de scripts Python (ReportLab) |
 | `structured-log.ts` | `registrarErro/registrarAlerta/registrarInfo` — log JSON que o Cloud Error Reporting agrupa (seção 7.2) |
+| `pncp-folha.ts` | Varredura do PNCP por município (`varrerSegmentoNoPncp`, genérica por segmento) e classificação do objeto de folha |
+| `pncp-mao-de-obra.ts` | Classificação do objeto de mão de obra com dedicação exclusiva e régua do CNAE do fornecedor — Dossiê da Mão de Obra |
+| `distrito-federal.ts` | Brasília é ente único: traduz 5300108 para o código 53 do FNDE e do Siconfi (seção 5) |
+| `relatorio-distrito-federal.ts` | Troca "município/rede municipal" por "Distrito Federal/rede distrital" no levantamento e no plano do DF |
+| `folha-fiscal.ts`, `folha-mercado-trabalho.ts` | RGF Anexo 1 e DCA I-D (SICONFI); CEMPRE 9528, Censo 2022 e CAGED — Dossiê da Mão de Obra |
 
 ### 3.4 Persistência (Firestore)
 
@@ -448,6 +454,7 @@ saíram do projeto inteiro em 2026-08-01, com as dependências desinstaladas.
 | **Contrato FUNDEB** | `contrato-fundeb` | Kit de inexigibilidade: processo administrativo com 14 anexos + proposta à parte (Lei 14.133/21, Art. 74) |
 | **Contrato** | — | Proposta por dispensa (Art. 75) + acompanhamento do contrato na ficha da cidade (abaixo) |
 | **Propostas** | `propostas` | Propostas comerciais padronizadas |
+| **Terceirização** | `terceirizacao` | Dossiê da Mão de Obra por município (abaixo); proposta e contrato ainda não existem |
 
 ### Levantamento FUNDEB — 17 páginas, e o que não entra nelas
 
@@ -515,6 +522,21 @@ não quebrar:
    estreita (o intervalo entre quartis fica a ±9% da mediana em GO, BA e CE).
 2. **Quem já recebe VAAR não ganha parcela**, e reprovação do estado na
    condicionalidade IV também não: não se resolve no município.
+   **E quem já está na lista do exercício seguinte também não** — desde
+   2026-12-01. A habilitação sai em novembro (Portaria FNDE nº 1.068/2026,
+   gravada em `data/fnde/vaar-habilitacao-2027.json`) e o valor só no fim de
+   dezembro; nesse intervalo o relatório dizia "reprovado, R$ 11,34 mi em
+   jogo" sobre Governador Valadares/MG, que já estava habilitado para 2027. A
+   rede nessa situação (2.044 municípios) recebe a parcela com natureza
+   `habilitado`: entra na receita projetada, com o nome da portaria, e não é
+   ganho do trabalho. As 398 que recebem em 2026 e saíram da lista ganham o
+   aviso de que a parcela não se repete. **A cada novembro, gravar a lista do
+   ano seguinte** — sem ela o relatório volta a falar da aferição anterior.
+   O valor por matrícula vem **diluído** (`diluicaoVaar`): o bolo é o mesmo e
+   passa de 3.025 para 4.671 redes, fator 0,42 — Serra do Ramalho sai com
+   ~R$ 2,0 mi, e não os R$ 4,8 mi da mediana de 2026. O fator não conta o
+   crescimento do bolo com o fundo, então erra para baixo. Os dossiês e o
+   Dever de Casa ainda leem só a aferição de 2026.
 3. **O ganho de matrícula entra em redistribuição, VAAF e VAAT na proporção do
    que o município já recebe**, porque os três têm o mesmo denominador. A tabela
    por componente precisa fechar com o total — já saiu somando R$ 2,7 mi nas
@@ -562,6 +584,19 @@ mi até 2030) e, por decisão do dono em 2026-11-12, o próximo ciclo (R$ 10,4 m
 em 2028): **a prefeitura contrata por um ano**, e o número que decide a
 contratação é o do ano do contrato. O plano de evolução segue a mesma ordem —
 próximo Censo em destaque, frente a frente, e os dois seguintes como otimista.
+
+**O ano do contrato vai no ritmo de alta performance** (decisão do dono em
+2026-11-30): o próximo Censo usa o **melhor ano do maior caso atendido** —
+Senhor do Bonfim, +34% da rede em matrícula ponderada (`altaPerformance` em
+`fundeb-padrao-global.ts`) —, e os dois seguintes seguem no ritmo mediano dos
+casos. Em rede grande o percentual é o mais difícil de mover, então o melhor ano
+da maior rede atendida vale para qualquer porte, e é um ano que um cliente fez,
+conferível no Censo. Capa e sumário falam **só do ano do contrato**: receita
+projetada, receita de hoje e quanto a mais entra. Os três ciclos e o
+conservador ficam na Parte I. Serra do Ramalho foi de R$ 10,4 mi para R$ 19,4 mi
+de trabalho no próximo ciclo; Senador Canedo passa a cruzar o VAAT-MIN já no
+Censo de 2027. A regra entra pelo mesmo `padraoGlobal()` no levantamento e no
+plano de evolução, então os dois seguem dizendo os mesmos números.
 
 **A manchete é a receita projetada, não o ganho** (`fundeb-evolucao-do-fundo.ts`,
 com teste): receita de hoje + evolução do fundo até o exercício + ganho do
@@ -694,6 +729,39 @@ padrão. A capa usa o padrão de um ano. Quatro coisas para não quebrar:
 (`report-visual-theme.ts`, que vale para todos os relatórios). Já foi verde-escura
 na folha inteira, e ali o ganho em verde-claro não destacava por maior que fosse.
 
+### Brasília — o Distrito Federal no levantamento
+
+Até 2026-12-01 Brasília não emitia: a trava de conciliação recusava a receita.
+O DF é ente único — estado e município ao mesmo tempo, sem prefeitura e sem rede
+municipal —, e cada fonte o identifica de um jeito. Desde então o levantamento e
+o plano saem para ele, com quatro traduções que vivem em `distrito-federal.ts`:
+
+| Fonte | Como o DF aparece | O que o sistema faz |
+|---|---|---|
+| FNDE (receitas, habilitação VAAT, matrícula ponderada) | `DF;53;GOVERNO DO ESTADO` | lê a linha 53 como 5300108 |
+| Siconfi (RGF, RREO, DCA) | `id_ente=53`, esfera estadual, limite de pessoal de **49%** | consulta com 53; o limite vem do próprio RGF |
+| Inep (Censo) | rede "estadual"; a municipal é zero | a rede pública faz as vezes da municipal (`comoRedeDistrital`) — inclui a federal, **1,8%** das matrículas públicas em 2022 |
+| Ensino médio | é da rede distrital e o FUNDEB do DF paga | não sai da conta da rede, ao contrário do município |
+
+Quatro coisas para não quebrar:
+
+1. **O texto troca de sujeito por frase**, em `adaptarAoDistritoFederal()`, e
+   não por um vocabulário costurado no modelo de 3.900 linhas. O teste do
+   template emite o DF e exige que `sobrasMunicipais()` volte vazio: frase nova
+   com "o município" ou "rede municipal" falha ali, não na mesa do secretário.
+2. **O DF fica fora das medianas nacionais.** Ele está no JSON da matrícula
+   ponderada e o loader do Censo devolve a rede dele, mas as réguas ("mediana
+   nacional", ritmos do cenário) são de redes municipais — `fundeb-ponderacao.ts`
+   e o teste de calibração o pulam.
+3. **O que as bases não têm, o relatório diz que não tem.** VAAR e VAAT do DF
+   não estão nas listas gravadas (são de municípios): a página diz isso em vez
+   de imprimir "VAAT próprio R$ 0,00 — 100% abaixo do mínimo". O SIOPE do sistema
+   é municipal: a página diz que a falta é da base, e **não** acusa o DF de não
+   declarar. Infraestrutura escolar só existe para rede municipal e sai da conta.
+4. **A regra comercial vale igual**, e no DF ela pesa: o ano do contrato no ritmo
+   de alta performance dá +R$ 1,09 bi em 2028 (+30%) sobre R$ 3,63 bi, e a EJA
+   que fecha a conta vai de 21 mil para 122 mil matrículas até 2029.
+
 ### Plano de evolução
 
 | Onde | O quê |
@@ -728,6 +796,154 @@ Três coisas para não quebrar:
 > **Tipo novo exige `npm run firebase:regras`.** `plano_evolucao` está na lista
 > de `firestore.rules`, mas enquanto a regra não é publicada o PDF é gerado e o
 > JSON de arquivamento é recusado com "Missing or insufficient permissions".
+
+### Dossiê da Mão de Obra — terceirização de mão de obra
+
+**É o foco da linha de terceirização** (decisão do dono em 2026-12-01): a
+prefeitura contrata a Global, e a Global contrata os trabalhadores e os põe nos
+postos de apoio — limpeza, portaria, vigilância, merenda, apoio escolar. O
+Dossiê da Folha (abaixo), que media outro serviço — o processamento da folha —,
+**saiu do catálogo e perdeu a rota** no mesmo dia. Relatório `dossie_folha` já
+arquivado continua abrindo: o tipo segue em `reports-types.ts` e na regra.
+
+| Onde | O quê |
+|---|---|
+| `/api/modulos/dossies/mao-de-obra` | `GET` prévia (SICONFI, sem PNCP) · `POST` emite |
+| `core/lib/dossie-mao-de-obra.ts` | `modelarDossieMaoDeObra()` — puro, com teste: veredito, gasto fora do quadro, folga na LRF, simulação de postos |
+| `core/lib/pncp-mao-de-obra.ts` | `classificarMaoDeObra()` e `forcaMaoDeObra()` (CNAE 78.xx, 81.11, 81.21, 80.11), com teste sobre objetos reais |
+| `core/lib/dossie-mao-de-obra-{template,pdf}.ts` | HTML e PDF; reaproveita CSS, gráficos e `imprimirDossie` do Dossiê da Folha |
+
+Seis coisas para não quebrar:
+
+1. **Conta o posto, não a mão de obra embutida.** "Dedicação exclusiva",
+   "atividades auxiliares", "locação de mão de obra", limpeza e conservação
+   predial, vigilância patrimonial. Manutenção ou dedetização "com fornecimento
+   de materiais e mão de obra" fica fora — o objeto é o resultado. E o edital
+   que diz **"sem dedicação exclusiva de mão de obra"** (segurança de eventos em
+   Barreiras/BA) contém a frase que se procura: há regra para ele.
+2. **A varredura é a do Dossiê da Folha.** `varrerSegmentoNoPncp` recebe o
+   classificador, a regra do contrato de objeto vago e a categoria que o CNAE
+   autoriza; fatias, janelas de contrato e cache são os mesmos. O perfil do
+   fornecedor passou a guardar todas as secundárias (cache `cnpj2-`).
+3. **O mercado em reais é o balanço.** Temporários (elemento 04), terceirização
+   que substitui servidor (34) e locação de mão de obra (37), da DCA; a linha
+   "terceirização" do RGF ao lado, porque inclui OS e cooperativa. O 36 (pessoa
+   física) aparece e fica fora da soma: mistura aluguel de imóvel. Muito
+   município lança terceirização no 39 — São Domingos do Maranhão licitou mão
+   de obra em 2026 e não tem 34 nem 37.
+4. **A folga na LRF é a conta conservadora.** Trata todo posto como
+   substituição de servidor (art. 18, §1º). Acima do prudencial o veredito
+   manda **trocar vínculo** — temporário por terceirizado —, nunca somar.
+5. **O custo do posto é parâmetro, e o documento diz isso.** 2,0 a 2,6 salários
+   mínimos (`FATOR_CUSTO_POSTO`, salário em `core/domain/salario-minimo.ts`).
+   Quando houver contrato de referência da Global, é ali que muda.
+6. **Professor temporário é alerta interno, nunca argumento.** Parte do 04 é
+   magistério, e docência é cargo efetivo: terceirizar é burla ao concurso.
+
+Versões como na Folha: `prefeitura` (padrão, sem fornecedor-concorrente,
+capital de giro nem perguntas de reunião) e `equipe`. Arquivos
+`DIAGNOSTICO_MAO_DE_OBRA_*.pdf` e `DOSSIE_MAO_DE_OBRA_*_EQUIPE.pdf`. Tipo novo
+no arquivo (`dossie_mao_de_obra`) **exige `npm run firebase:regras`**.
+
+### Dossiê da Folha — terceirização da folha de pagamento (fora do catálogo)
+
+> **Sem rota e sem card desde 2026-12-01.** O que sobrou é biblioteca que o
+> Dossiê da Mão de Obra usa: a varredura do PNCP (`pncp-folha.ts`), a coleta
+> fiscal e de mercado de trabalho, os gráficos, o CSS e `imprimirDossie`.
+> `montarDossieFolha` e `generateDossieFolhaHtml` ficaram sem consumidor; o
+> registro abaixo explica o que eles faziam, caso a linha volte.
+
+A Global também quer vender **terceirização da folha** (o CNAE da empresa
+cobre). É outra linha de negócio, fora da educação, e este dossiê é o
+levantamento que antecede a proposta — o equivalente ao Levantamento FUNDEB.
+
+| Onde | O quê |
+|---|---|
+| `/api/modulos/dossies/folha` | `GET` prévia (só SICONFI/IBGE) · `POST` emite |
+| `core/lib/dossie-folha.ts` | `modelarDossieFolha()` — puro, com teste: veredito, prestadores, argumentos, simulação |
+| `core/lib/pncp-folha.ts` | Quem já faz a folha: varredura do PNCP e `classificarObjeto()` |
+| `core/lib/folha-fiscal.ts` | Tamanho da folha: RGF Anexo 1 (série, mês a mês, limites) e DCA por elemento |
+| `core/lib/folha-mercado-trabalho.ts` | CEMPRE 9528 (todos os municípios), Censo 2022 (10261, 9517, 10289), CAGED |
+| `core/lib/dossie-folha-{template,graficos,pdf}.ts` | HTML, gráficos SVG próprios e Chromium → PDF |
+
+Dez coisas para não quebrar:
+
+1. **O PNCP é lido pela API de consultas, e ela é lenta.** O buscador textual
+   do portal (`/api/search`) filtra por município e palavra em décimos de
+   segundo, mas o firewall derruba qualquer cliente que não seja navegador —
+   e fingir ser navegador não é caminho. A API de consultas responde a
+   qualquer cliente a **~12 s por página de 50**, sem filtro de texto: a
+   varredura lê toda contratação do município desde 2023 e classifica o objeto
+   aqui, num pool global de páginas (página 1 de cada fatia, depois todas as
+   restantes numa fila só). **Há limite de taxa sem `Retry-After`**: 4 e 8
+   conexões passam, 12 de uma vez devolvem 429 em todas e a punição dura
+   minutos. O pool usa 6, e o primeiro 429 pausa todas as conexões juntas, com
+   pausa crescente — insistir em paralelo só prolonga a punição. Serra do
+   Ramalho leva ~2 min 40 s na primeira emissão. O cache fica em
+   `os.tmpdir()/sync-pncp-folha` (7 dias para ano fechado, 12 h para o
+   corrente). Pelo `globalsync.web.app` (corte de 60 s) a primeira emissão de
+   cidade média não cabe; a fila do desktop e o endereço do Cloud Run cabem.
+2. **O fornecedor vem do contrato, lido em janelas curtas.** Contratação direta
+   de prefeitura pequena quase nunca publica o resultado do item. A consulta de
+   contratos (~50 s por página, sem filtro de texto) roda só de 5 dias antes a
+   60 dias depois de cada aviso achado, e no 1º trimestre dos dois últimos
+   anos na prefeitura (quando os contratos anuais de serviço são assinados).
+   Puxar o ano inteiro do órgão deixou Guanambi/BA presa meia hora.
+3. **Quem cuida da folha quase nunca escreve "folha" no objeto — o parâmetro é
+   o CNAE.** O caso que fixou a régua: a **Rocha Prime Serviços Especializados**
+   (CNPJ 29.342.691/0001-93, Barreiras/BA) cuida da folha de Serra do Ramalho e
+   não tem um contrato no PNCP com a palavra folha. O perfil dela: principal
+   78.20-5 e, entre as secundárias, 78.30-2, 70.20-4, 69.20-6, 82.11-3, 82.19-9.
+   `forcaDoSegmento()`: principal na lista = forte; duas secundárias = médio.
+   O CNAE vem da BrasilAPI (reserva: Minha Receita), que **recusa com 403 o
+   agente padrão do Node** e aceita um que se identifique. As categorias
+   `assessoria` (serviço técnico administrativo/contábil) e `mao_de_obra`
+   pegam o objeto vago; contrato de objeto genérico de serviço entra se o
+   fornecedor for "forte".
+4. **O PNCP tem um ponto cego, e o dossiê o detecta.** Empresa de folha entra
+   por **inexigibilidade** (Art. 74, III). Prefeitura que não publica
+   inexigibilidade nem contrato no PNCP — Serra do Ramalho: 84 pregões, 30
+   concorrências, 24 dispensas, zero inexigibilidade, consulta de contratos
+   com 204 — não deixa rastro, e o veredito vira "confirmar fora do PNCP", com
+   o roteiro na Parte I (TCM-BA despesa por credor, portal da transparência,
+   diário oficial). A consulta do TCM-BA tem **reCAPTCHA**: é conferência
+   manual, não coleta. O Querido Diário cobre só ~510 municípios (66 na BA) e
+   não Serra do Ramalho.
+5. **A equipe pode informar o prestador** (`prestadores_informados`, CNPJs no
+   `POST`): vira cartão com o perfil da Receita e ocupa o veredito.
+6. **Duas versões** (`versao`): `prefeitura` (padrão) vai à mesa do prefeito —
+   resumo "em um minuto" com cada número em reais, "pontos de atenção", nada de
+   concorrente, preço ou roteiro de reunião; argumento com `interno: true` sai.
+   `equipe` leva veredito comercial, CNAE do segmento, simulação, caminhos de
+   contratação e perguntas. Arquivos `DIAGNOSTICO_FOLHA_*.pdf` e
+   `DOSSIE_FOLHA_*_EQUIPE.pdf`.
+7. **"Folha" sozinha é papel A4, e "previdência" sozinha é obra do instituto.**
+   Os objetos dos testes são reais; categoria nova entra com objeto real.
+8. **Fica fora da fila automática do cadastro** (`FORA_DO_ACERVO_AUTOMATICO`).
+10. **Só decide o veredito o que diz folha, RH ou departamento de pessoal**
+    (categoria `terceirizacao`) ou o prestador informado. Mão de obra
+    terceirizada e assessoria administrativa/contábil ficam no relatório, mas
+    não autorizam dizer ao prefeito que "a folha conta com empresa": em
+    Acari/RN uma terceirização emergencial de serviços auxiliares dizia isso.
+    Na versão da equipe, assessoria de empresa do segmento vira "confirme se
+    inclui a folha". "Mão de obra especializada" é obra, poço e manutenção —
+    não entra.
+9. **Só a prefeitura entra** (`DO_EXECUTIVO`: prefeitura, fundos municipais e
+   instituto de previdência). O cliente da Global é a prefeitura: câmara e
+   consórcio contratam com CNPJ próprio e saem da busca, dos prestadores e do
+   RGF — decisão do dono em 2026-11-29. Em Serra do Ramalho a Câmara tinha
+   dez contratos de assessoria que enchiam a Parte I sem dizer nada sobre a
+   prefeitura.
+
+> **A linha "terceirização" do RGF não é o elemento 34 da DCA.** Desde a
+> LC 178/2021 ela inclui contratação indireta (OS, cooperativa) e costuma ser
+> bem maior — Serra do Ramalho: R$ 32 mi no RGF contra R$ 2,9 mi no elemento 34.
+> O dossiê nomeia cada uma pelo que é. Serviço de processamento de folha é
+> elemento 39, fora do limite de pessoal — argumento de venda, e está no texto.
+>
+> A simulação de preço usa R$ 8 a 20 por contracheque como **parâmetro**, não
+> preço apurado, e diz isso na folha. Quando houver contratos de referência da
+> Global, é ali que o número muda.
 
 ### Case de Sucesso
 

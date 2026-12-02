@@ -6,7 +6,7 @@ import type {
   ReceitasFundeb,
   UpsideCondicionadoFundeb,
 } from "@/modules/levantamento-fundeb/types";
-import { getSituacaoVaar, listarBeneficiariosVaar } from "@/core/lib/fundeb-vaar";
+import { getSituacaoVaar, listarBeneficiariosVaar, listarBeneficiariosVaarNacional, listarHabilitadosVaar } from "@/core/lib/fundeb-vaar";
 import { getInepCensoMunicipalRecord } from "@/core/lib/inep-censo";
 
 /**
@@ -69,25 +69,100 @@ export function referenciaVaarPorMatricula(uf: string, exercicio: number): { por
   return resultado;
 }
 
-/** A parcela do VAAR para quem está fora do rateio. `null` quando não há o que reivindicar. */
+const diluicaoPorExercicio = new Map<number, DiluicaoVaar | null>();
+
+export interface DiluicaoVaar {
+  /** Matrículas das redes que receberam em `exercicio` ÷ matrículas das habilitadas no seguinte. */
+  fator: number;
+  beneficiarios: number;
+  habilitados: number;
+  exercicioSeguinte: number;
+}
+
+/**
+ * Quanto o VAAR por matrícula encolhe quando a lista de habilitados cresce.
+ *
+ * O bolo do VAAR é fixo em 2,5 pontos do fundo, e o rateio é nacional: em 2026
+ * 3.025 redes municipais dividiram R$ 5,35 bilhões; para 2027 são 4.671
+ * habilitadas. A mediana por matrícula de 2026 aplicada a 2027 prometeria a
+ * cada rede um VAAR que o bolo não comporta — em Serra do Ramalho, R$ 4,8 mi
+ * contra cerca de R$ 2 mi. O fator é a razão entre as matrículas das redes que
+ * receberam e as das que vão dividir. Não conta o crescimento do bolo com o
+ * fundo, e por isso erra para baixo.
+ */
+export function diluicaoVaar(exercicio: number): DiluicaoVaar | null {
+  if (diluicaoPorExercicio.has(exercicio)) return diluicaoPorExercicio.get(exercicio) ?? null;
+  const matriculas = (codigo: string) => getInepCensoMunicipalRecord(codigo)?.matriculasMunicipaisTotal ?? 0;
+  const habilitados = listarHabilitadosVaar(exercicio + 1);
+  const beneficiarios = listarBeneficiariosVaarNacional(exercicio);
+  const antes = beneficiarios.reduce((s, b) => s + matriculas(b.codigoIBGE), 0);
+  const depois = habilitados.reduce((s, c) => s + matriculas(c), 0);
+  const resultado =
+    habilitados.length && antes > 0 && depois > 0
+      ? { fator: Math.min(1, antes / depois), beneficiarios: beneficiarios.length, habilitados: habilitados.length, exercicioSeguinte: exercicio + 1 }
+      : null;
+  diluicaoPorExercicio.set(exercicio, resultado);
+  return resultado;
+}
+
+/** "Portaria FNDE nº 1.068/2026", a partir da fonte por extenso. */
+function atoCurto(fonte: string): string {
+  const m = fonte.match(/^(Portaria [^,]+?nº [\d.]+), de .*?(\d{4})/);
+  return m ? `${m[1]}/${m[2]}` : fonte.split(" —")[0];
+}
+
+const listaCondicionalidades = (r: string[]) =>
+  `${r.length === 1 ? "condicionalidade" : "condicionalidades"} ${r.join(" e ")}`;
+
+/**
+ * A parcela do VAAR para quem está fora do rateio. `null` quando não há o que
+ * reivindicar.
+ *
+ * Quando a habilitação do exercício seguinte já saiu, é ela que manda: a rede
+ * que entrou na lista não tem VAAR "a recuperar" — tem VAAR conquistado, que
+ * entra na receita como `habilitado` e não como ganho do trabalho. E o valor
+ * por matrícula vem diluído pela lista maior (`diluicaoVaar`).
+ */
 export function parcelaVaar(codigoIBGE: string, exercicio: number, matriculasMunicipais: number): ParcelaGanhoFundeb | null {
   const situacao = getSituacaoVaar(codigoIBGE, exercicio);
   if (!situacao || situacao.beneficiario || situacao.complementacao > 0) return null;
+  const seguinte = situacao.seguinte;
   // Reprovação do estado na condicionalidade IV não se resolve no município.
-  if (situacao.condIVEstadual) return null;
+  if (!seguinte && situacao.condIVEstadual) return null;
   if (!(matriculasMunicipais > 0)) return null;
   const referencia = referenciaVaarPorMatricula(situacao.uf, exercicio);
   if (!referencia) return null;
-  const reprovadas = situacao.reprovadas;
+  const diluicao = seguinte ? diluicaoVaar(exercicio) : null;
+  const porMatricula = round2(referencia.porMatricula * (diluicao?.fator ?? 1));
+  const valor = round2(porMatricula * matriculasMunicipais);
+  const mediana = `mediana dos ${inteiro(referencia.entes)} municípios de ${situacao.uf} que receberam VAAR em ${exercicio}`;
+  const conta = diluicao
+    ? `R$ ${moeda(referencia.porMatricula)} por matrícula (${mediana}) × ${diluicao.fator.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}, ` +
+      `porque o rateio passa de ${inteiro(diluicao.beneficiarios)} para ${inteiro(diluicao.habilitados)} redes em ${diluicao.exercicioSeguinte}: ` +
+      `R$ ${moeda(porMatricula)} × ${inteiro(matriculasMunicipais)} matrículas da rede`
+    : `R$ ${moeda(referencia.porMatricula)} por matrícula — ${mediana} — × ${inteiro(matriculasMunicipais)} matrículas da rede`;
+
+  if (seguinte?.habilitado) {
+    return {
+      chave: "vaar",
+      titulo: `VAAR ${seguinte.exercicio} — habilitado pela ${atoCurto(seguinte.fonte)}`,
+      valor,
+      regra: `${conta}. Valor oficial na portaria de estimativas de ${seguinte.exercicio}`,
+      pagina: 5,
+      natureza: "habilitado",
+    };
+  }
+  const reprovadas = seguinte ? seguinte.reprovadas : situacao.reprovadas;
+  const semEvolucao = seguinte ? seguinte.semEvolucao : situacao.habilitadoSemRepasse;
   return {
     chave: "vaar",
     titulo: reprovadas.length
-      ? `VAAR a recuperar — ${reprovadas.length === 1 ? "condicionalidade" : "condicionalidades"} ${reprovadas.join(" e ")}`
-      : "VAAR a recuperar — habilitado, sem repasse por falta de evolução",
-    valor: round2(referencia.porMatricula * matriculasMunicipais),
-    regra:
-      `R$ ${moeda(referencia.porMatricula)} por matrícula — mediana dos ${inteiro(referencia.entes)} municípios de ${situacao.uf} ` +
-      `que receberam VAAR em ${exercicio} — × ${inteiro(matriculasMunicipais)} matrículas da rede`,
+      ? `VAAR a recuperar — ${listaCondicionalidades(reprovadas)}${seguinte ? ` (lista de ${seguinte.exercicio})` : ""}`
+      : semEvolucao
+        ? "VAAR a recuperar — habilitado, sem repasse por falta de evolução"
+        : "VAAR a recuperar",
+    valor,
+    regra: conta,
     pagina: 5,
     natureza: "referencia",
   };
@@ -111,6 +186,8 @@ export interface EntradaGanhoComposto {
     /** O Padrão Global aplicado a esta rede, em um e em três ciclos. */
     global?: {
       porAno: number;
+      altaPerformance?: number;
+      casoAltaPerformance?: string;
       ciclo1: { valor: number; equivalentes: number; via: string; exercicio: number };
       tresCiclos: { valor: number; equivalentes: number; via: string; exercicio: number };
     } | null;
@@ -231,7 +308,7 @@ function comporPadraoGlobal(
   g: NonNullable<NonNullable<EntradaGanhoComposto["cenario"]>["global"]>,
 ): CenarioOtimistaFundeb {
   const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
-  const horizonte = (valor: number, equivalentes: number, quando: string, entra: boolean): HorizonteOtimistaFundeb => {
+  const horizonte = (valor: number, equivalentes: number, quando: string, entra: boolean, ritmo: string): HorizonteOtimistaFundeb => {
     const lista: ParcelaGanhoFundeb[] = [...fixas];
     if (valor > 0) {
       lista.push({
@@ -239,8 +316,7 @@ function comporPadraoGlobal(
         titulo: "Matrículas no Padrão Global",
         valor: round2(valor),
         regra:
-          `${inteiro(equivalentes)} matrículas-equivalentes ${quando}, no ritmo dos municípios atendidos pela Global ` +
-          `(+${pct(g.porAno)} da rede ao ano)` +
+          `${inteiro(equivalentes)} matrículas-equivalentes ${quando}, ${ritmo}` +
           (entra ? "; com isso a rede cruza o VAAT-MIN e passa a receber complementação" : ""),
         pagina: 4,
         natureza: "cenario",
@@ -252,8 +328,24 @@ function comporPadraoGlobal(
   const entraNoVaat = g.tresCiclos.via === "entra";
   return {
     base: "global",
-    umAno: horizonte(g.ciclo1.valor, g.ciclo1.equivalentes, `até o primeiro Censo (receita em ${g.ciclo1.exercicio})`, g.ciclo1.via === "entra"),
-    tresAnos: horizonte(g.tresCiclos.valor, g.tresCiclos.equivalentes, `em três Censos (receita até ${g.tresCiclos.exercicio})`, entraNoVaat),
+    umAno: horizonte(
+      g.ciclo1.valor,
+      g.ciclo1.equivalentes,
+      `até o primeiro Censo (receita em ${g.ciclo1.exercicio})`,
+      g.ciclo1.via === "entra",
+      g.altaPerformance
+        ? `no ritmo de alta performance das redes atendidas pela Global (+${pct(g.altaPerformance)} da rede em um ano)`
+        : `no ritmo dos municípios atendidos pela Global (+${pct(g.porAno)} da rede ao ano)`,
+    ),
+    tresAnos: horizonte(
+      g.tresCiclos.valor,
+      g.tresCiclos.equivalentes,
+      `em três Censos (receita até ${g.tresCiclos.exercicio})`,
+      entraNoVaat,
+      g.altaPerformance
+        ? `o primeiro no ritmo de alta performance e os dois seguintes no ritmo dos municípios atendidos (+${pct(g.porAno)} da rede ao ano)`
+        : `no ritmo dos municípios atendidos pela Global (+${pct(g.porAno)} da rede ao ano)`,
+    ),
     entraNoVaat,
     exercicioPrimeiro: g.ciclo1.exercicio,
     exercicioTerceiro: g.tresCiclos.exercicio,

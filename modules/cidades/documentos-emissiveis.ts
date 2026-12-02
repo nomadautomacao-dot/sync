@@ -362,5 +362,36 @@ export const DOCUMENTOS = [
       "Distância traduzida em matrículas",
     ],
   },
+  {
+    id: "dossie-mao-de-obra" as const,
+    reportType: "dossie_mao_de_obra" as CityReportType,
+    icone: TeamOutlined,
+    nome: "Dossiê da Mão de Obra",
+    paginas: 0,
+    variante: "secundario" as const,
+    prefixoArquivo: "Dossie_Mao_de_Obra",
+    endpoint: "/api/modulos/dossies/mao-de-obra",
+    descricao:
+      "O levantamento para a terceirização de mão de obra: quem fornece postos de apoio à prefeitura e até quando (PNCP), quanto ela já gasta com temporários e terceirização, quanto cabe na LRF e onde estão os postos. A primeira emissão varre o PNCP e leva alguns minutos.",
+    conteudo: [
+      "Contratos de mão de obra e vencimentos",
+      "Temporários e terceirização no balanço",
+      "A folga na LRF em postos de apoio",
+      "Custo de postos por porte",
+      "Rede escolar e setor público",
+      "Trabalho na cidade e como contratar",
+    ],
+  },
 ];
+
+/**
+ * Documentos que **não** entram na fila automática ao cadastrar um município.
+ *
+ * O acervo enfileirado no cadastro é o da consultoria educacional. O Dossiê
+ * da Mão de Obra é de outra linha de negócio (terceirização) e a primeira
+ * emissão varre o PNCP por minutos — emiti-lo para toda cidade cadastrada
+ * gastaria horas de consulta para material que só interessa onde a conversa é
+ * mão de obra.
+ */
+export const FORA_DO_ACERVO_AUTOMATICO: ReadonlyArray<string> = ["dossie-mao-de-obra"];
 

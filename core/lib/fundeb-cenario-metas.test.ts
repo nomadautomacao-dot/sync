@@ -13,6 +13,7 @@ import {
   valorDosEquivalentes,
 } from "./fundeb-cenario-metas";
 import { lerJsonDeDados } from "./dados-arquivo";
+import { ehDistritoFederal } from "./distrito-federal";
 import { getInepCensoMunicipalHistory, type InepCensoMunicipalRecord } from "./inep-censo";
 
 /** Mesmo quantil usado para fixar a tabela: o elemento na posição ⌊n·p⌋. */
@@ -41,6 +42,8 @@ describe("a calibração bate com o que as redes do país fizeram", () => {
 
   const { municipios } = lerJsonDeDados<{ municipios: Array<{ id: number }> }>("data/ibge/municipios.json");
   for (const { id } of municipios) {
+    // Os ritmos são das redes municipais; a do DF é distrital e fica de fora.
+    if (ehDistritoFederal(id)) continue;
     const historia = getInepCensoMunicipalHistory(String(id)).sort((a, b) => a.anoReferencia - b.anoReferencia);
     for (const r of historia) {
       totalEja.set(r.anoReferencia, (totalEja.get(r.anoReferencia) ?? 0) + (r.ejaMunicipal ?? 0));
