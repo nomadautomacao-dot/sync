@@ -106,6 +106,10 @@ export function generateCaseSucessoHtml(input: CaseSucessoTemplateInput): string
   const totalFolhas = 1 + gruposPlacar.length + gruposSerie.length + 2;
 
   const rede = n === 1 ? "rede" : "redes";
+  // Com uma rede só o deck fala dela no singular — e "rede" é feminino: o
+  // extenso "um" não serve ("um rede"), e "somadas as um rede" não diz nada.
+  const unica = n === 1 ? ms[0] : null;
+  const contagemRedes = unica ? "Uma rede" : `${capitalizar(porExtenso(n))} ${rede}`;
   const fonte = `FNDE · portarias de complementação do FUNDEB · exercícios ${caso.anos[0]} a ${fim}`;
 
   const marca = input.logoDataUri
@@ -208,10 +212,10 @@ export function generateCaseSucessoHtml(input: CaseSucessoTemplateInput): string
 <section class="slide" data-slide="placar-${i + 1}">
   <div class="pad">
     <div class="topbar">${lockup}<span class="kicker">O resultado${gruposPlacar.length > 1 ? ` &middot; ${i + 1} de ${gruposPlacar.length}` : ""}</span></div>
-    <h1 class="titulo">${capitalizar(porExtenso(n))} ${rede}.
+    <h1 class="titulo">${contagemRedes}.
     ${n === 1 ? "Um aumento" : `${capitalizar(porExtenso(n))} aumentos`}.
     <em>${n === 1 ? "Verificável" : "Todos verificáveis"}.</em></h1>
-    <p class="lead">Crescimento da receita total do FUNDEB de cada município no período em que
+    <p class="lead">Crescimento da receita total do FUNDEB ${unica ? "do município" : "de cada município"} no período em que
     trabalhamos com a rede.</p>
     <div class="placar" style="grid-template-columns:repeat(${Math.max(grupo.length, 2)},1fr)">
       ${grupo.map(pecaPlacar).join("")}
@@ -220,7 +224,7 @@ export function generateCaseSucessoHtml(input: CaseSucessoTemplateInput): string
       i === 0
         ? `<div class="faixa-total">
       <div class="bloco">
-        <em>Somadas as ${porExtenso(n)} ${rede}</em>
+        <em>${unica ? "A mais por ano" : `Somadas as ${porExtenso(n)} ${rede}`}</em>
         <b>${mi(caso.agregado.ganhoTotal)}</b>
         <span>a mais por ano para a educação municipal — de ${mi(caso.agregado.totalInicio)}
         para ${mi(caso.agregado.totalFim)}</span>
@@ -237,9 +241,15 @@ export function generateCaseSucessoHtml(input: CaseSucessoTemplateInput): string
           ? `<div class="risco"></div>
       <div class="bloco">
         <em>Posição no país</em>
-        <b>${topo10.length} de ${n}</b>
+        ${
+          unica
+            ? `<b>${unica.percentilBR >= 90 ? `Top ${100 - p0(unica.percentilBR)}%` : `${p0(unica.percentilBR)}%`}</b>
+        <span><b class="realce">${unica.percentilBR >= 90 ? selo(unica) : "dos municípios do país ficaram atrás"}</b>,
+        contra os ${unica.universoBR} municípios que recebem complementação da União.</span>`
+            : `<b>${topo10.length} de ${n}</b>
         <span>entre as <b class="realce">10% que mais cresceram no Brasil</b> —
-        ${topo10.map((m) => esc(nomeProprio(m.nome))).join(", ")}.</span>
+        ${topo10.map((m) => esc(nomeProprio(m.nome))).join(", ")}.</span>`
+        }
       </div>`
           : ""
       }
@@ -258,7 +268,7 @@ export function generateCaseSucessoHtml(input: CaseSucessoTemplateInput): string
 <section class="slide" data-slide="serie-${i + 1}">
   <div class="pad">
     <div class="topbar">${lockup}<span class="kicker">Rede a rede${gruposSerie.length > 1 ? ` &middot; ${i + 1} de ${gruposSerie.length}` : ""}</span></div>
-    <h1 class="titulo" style="font-size:44px;max-width:44ch;margin-bottom:6px">A curva de cada município, ano a ano.</h1>
+    <h1 class="titulo" style="font-size:44px;max-width:44ch;margin-bottom:6px">${unica ? "A curva do município" : "A curva de cada município"}, ano a ano.</h1>
     <p class="lead" style="font-size:19px;margin-bottom:22px;max-width:120ch">A barra é a receita total do
     FUNDEB do exercício; a faixa em verde é a parte que vem da União — a que cresce quando a base da rede
     entra em ordem.</p>
@@ -290,16 +300,16 @@ ${CSS}
     <div class="topbar">${lockup}<span class="kicker">Case de sucesso &middot; ${inicio}–${fim}</span></div>
     <div class="corpo">
       <div>
-        <span class="capa-tag">${porExtenso(n)} ${n === 1 ? "rede municipal" : "redes municipais"}</span>
+        <span class="capa-tag">${unica ? "uma rede municipal" : `${porExtenso(n)} redes municipais`}</span>
         <h1 class="capa-h1">${miCurto(caso.agregado.ganhoTotal)} a mais para a <em>educação</em>
         de ${n === 1 ? "um município" : `${porExtenso(n)} municípios`}.</h1>
-        <p class="capa-sub">Receita do FUNDEB que passou a entrar nessas redes depois da nossa
+        <p class="capa-sub">Receita do FUNDEB que passou a entrar ${unica ? "nesta rede" : "nessas redes"} depois da nossa
         atuação — e que está publicada, portaria por portaria, no portal do FNDE.</p>
         <div class="capa-cidades">${ms.map((m) => esc(nomeProprio(m.nome))).join(" &middot; ")}</div>
       </div>
       <aside class="painel">
         <div>
-          <div class="rot">Receita do FUNDEB &middot; as ${porExtenso(n)} ${rede} somadas</div>
+          <div class="rot">Receita do FUNDEB &middot; ${unica ? "a mais por ano" : `as ${porExtenso(n)} ${rede} somadas`}</div>
           <div class="valor">${mi(caso.agregado.ganhoTotal)}</div>
           <div class="valor-sub">de ${mi(caso.agregado.totalInicio)} para ${mi(caso.agregado.totalFim)} ao ano</div>
         </div>
@@ -307,9 +317,15 @@ ${CSS}
         ${
           topo10.length > 0
             ? `<div class="contraponto">
-          <b>${topo10.length} entre as 10% que mais cresceram no Brasil</b>
+          ${
+            unica
+              ? `<b>${capitalizar(selo(unica))}</b>
+          <span>${esc(nomeProprio(unica.nome))} — contra os ${universo}
+          municípios brasileiros que recebem complementação da União.</span>`
+              : `<b>${topo10.length} entre as 10% que mais cresceram no Brasil</b>
           <span>${topo10.map((m) => esc(nomeProprio(m.nome))).join(", ")} — contra os ${universo}
-          municípios brasileiros que recebem complementação da União.</span>
+          municípios brasileiros que recebem complementação da União.</span>`
+          }
         </div>`
             : `<div class="contraponto">
           <b>Resultado conferível na fonte</b>
