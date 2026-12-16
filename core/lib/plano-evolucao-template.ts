@@ -155,7 +155,88 @@ ${p.posicao === "fundo" && p.vaat.minimo > 0 && p.vaat.proprio > p.vaat.minimo
 <div class="foot"><span>Global Sync · Global Company Consultorias · Confidencial</span><span>2 / 2</span></div></section>`;
 }
 
+/*
+ * O plano do Distrito Federal. O fundo do DF tem um beneficiário só — o GDF já
+ * recebe o fundo inteiro —, então a pergunta das redes municipais ("quanto cada
+ * matrícula a mais vale?") tem resposta zero ali. Até 2026-12-16 o plano do DF
+ * prometia R$ 429 mi de matrícula e fechava a conta com 113 mil matrículas de EJA.
+ * Estas duas folhas falam do que move a receita (VAAR), do que a protege
+ * (vinculações) e do atendimento que o VAAR lê, sem valor em reais por matrícula.
+ */
+function paginaUmDf(p: PlanoEvolucao): string {
+  const [c1, , c3] = p.ciclos;
+  const cal = p.calendario;
+  const e = p.evolucao;
+  const taxa = e ? `+${pc(e.taxa * 100)} ao ano, ${e.ate - e.de === 1 ? `de ${e.de} para ${e.ate}` : `média de ${e.de} a ${e.ate}`}` : "sem série suficiente";
+  const v = p.vinculacoes;
+  const vinc = v
+    ? [
+        v.mde != null ? `MDE em ${pc(v.mde)} até o ${v.bimestre}º bimestre de ${v.ano} (mínimo anual de 25%)` : "",
+        v.remuneracao != null ? `remuneração em ${pc(v.remuneracao)} do FUNDEB (mínimo de 70%)` : "",
+      ].filter(Boolean).join("; ")
+    : "";
+  // A quinta posição é a chave da frente do modelo: a emissão confere, por
+  // `data-frente`, que toda frente do modelo chegou ao PDF.
+  const frentes: Array<[string, string, string, string, string?]> = [
+    ["VAAR &mdash; complementação por resultado", p.vaarRecebido ? `${mi(p.vaarRecebido.valor)} em ${p.exercicio}` : `R$ 0 em ${p.exercicio}`, "habilitar a rede distrital nas cinco condicionalidades e evoluir em atendimento e aprendizagem", "<b>receita nova</b>: é a parcela que o trabalho move"],
+    ...p.frentes.map((f): [string, string, string, string, string] => [f.nome, f.hoje, f.meta, f.conta, f.chave]),
+    ["Vinculações da educação", vinc || "acompanhamento bimestral no RREO e no SIOPE", "fechar o exercício acima dos mínimos", "<b>protege</b> a receita que já entra"],
+  ];
+  return `<section class="pg"><div class="top"><span><b>Plano de evolução FUNDEB</b> · ${esc(p.municipio)} — ${p.uf}</span><span>Emitido em ${dataBr(cal.emitidoEm)}</span></div>
+<div class="k">Fundo de beneficiário único</div><h1>No Distrito Federal, a receita<br>nova do FUNDEB vem do VAAR</h1>
+<p class="lede">O fundo do FUNDEB do Distrito Federal tem um beneficiário só: o GDF já recebe o fundo inteiro. Matrícula a mais muda o valor por aluno, <b>não a receita</b> &mdash; ao contrário de um estado, onde a rede que declara mais leva uma fatia maior do fundo dividido com as outras. A receita cresce com a arrecadação; o que depende de trabalho é a complementação da União por resultado.</p>
+<div class="g4"><div class="kpi"><em>Receita FUNDEB ${p.exercicio}</em><b>${mi(p.receita)}</b><span>100% do fundo do DF</span></div>
+<div class="kpi"><em>Por matrícula a mais</em><b>R$ 0</b><span>fundo de beneficiário único</span></div>
+<div class="kpi h" data-destaque><em>Receita projetada ${c1.receita}</em><b>${mi(c1.receitaProjetada)}</b><span>+${pc((c1.receitaProjetada / p.receita - 1) * 100)} · evolução do fundo</span></div>
+<div class="kpi"><em>VAAR ${p.exercicio}</em><b>${p.vaarRecebido ? mi(p.vaarRecebido.valor) : "R$ 0"}</b><span>complementação por resultado</span></div></div>
+<h2>O que os últimos Censos mostram</h2><p style="font-size:8pt;color:#33454f;margin:0">${p.resumoDosCensos}</p>
+<h2>As frentes do plano</h2>
+<table><tr><th style="width:1.7in">Frente</th><th>Hoje</th><th>Meta</th><th style="width:1.5in">O que muda</th></tr>
+${frentes.map((f) => `<tr${f[4] ? ` data-frente="${f[4]}"` : ""}><td><b>${f[0]}</b></td><td>${f[1]}</td><td>${f[2]}</td><td>${f[3]}</td></tr>`).join("")}</table>
+<h2>A receita até ${c3.receita}</h2>
+<table><tr><th>Exercício</th><th class="r">Receita ${p.exercicio}</th><th class="r">Evolução do fundo</th><th class="r">VAAR</th><th class="r">Receita projetada</th></tr>
+${p.ciclos.map((c, i) => `<tr${i === 0 ? ' class="t"' : ""}><td><b>${c.receita}</b></td><td class="r mono">${mi(p.receita)}</td><td class="r mono">${c.evolucaoDoFundo > 0 ? `+${mi(c.evolucaoDoFundo)}` : "—"}</td><td class="r mono">${c.fixas > 0 ? `+${mi(c.fixas)}` : "—"}</td><td class="r mono"><b>${mi(c.receitaProjetada)}</b></td></tr>`).join("")}</table>
+<div class="note"><b>Como a conta é feita.</b> Receita de ${p.exercicio} mais a evolução do fundo (${taxa}, sobre a redistribuição), mais o VAAR quando houver parcela publicada. Não há parcela de matrícula: no DF ela não muda o total. A evolução do fundo é o crescimento da arrecadação e acontece sem ação da rede; com um só ano na média, os exercícios mais distantes pedem cautela. O VAAR do DF não entra na conta porque a situação das condicionalidades da rede distrital não consta das listas gravadas no sistema, que são as das redes municipais: conferir na portaria do FNDE.</div>
+<div class="foot"><span>Global Sync · Global Company Consultorias · Confidencial</span><span>1 / 2</span></div></section>`;
+}
+
+function paginaDoisDf(p: PlanoEvolucao): string {
+  const cal = p.calendario;
+  const ref = dataBr(cal.dataDeReferencia);
+  const [primeiro] = p.serie;
+  const ultimo = p.serie[p.serie.length - 1];
+  const linhaTempo: Array<[string, string, string]> = [
+    [`Até fev/${cal.censoDaMatricula}`, "Conferência escola a escola", "Levantar quem tem educação especial com AEE devido e não registrado, e a jornada real de cada turma."],
+    [`Mar a ${ref}`, "Recompor o atendimento", `Busca ativa de EJA com turmas abertas até ${ref}; AEE registrado como turma; jornada integral declarada como praticada.`],
+    [`${ref.slice(0, 5)} a 31/07/${cal.censoDaMatricula}`, `Coleta do Censo ${cal.censoDaMatricula}`, "Declarar jornada, localização e AEE do que existe na data de referência."],
+    [`Ago a out/${cal.censoDaMatricula}`, "Retificação", "Conferir a publicação preliminar e retificar no prazo do comunicado do Inep."],
+    ["A cada aferição", "Condicionalidades do VAAR", "Diagnóstico item a item das cinco condicionalidades do art. 14, §1º, com a evidência que o FNDE exige; reprovar em uma zera a parcela."],
+  ];
+  const v = p.vinculacoes;
+  const mdeAbaixo = v?.mde != null && v.mde < 25;
+  return `<section class="pg p2"><div class="top"><span><b>Plano de evolução FUNDEB</b> · ${esc(p.municipio)} — ${p.uf}</span><span>Cronograma e condições</span></div>
+<div class="k">${esc(cal.titulo)}</div><h1>O calendário do Censo<br>e do VAAR</h1>
+<p class="lede">O Censo fotografa a rede na última quarta-feira de maio. Para ${cal.censoDaMatricula} é ${ref}: faltam ${brl(cal.mesesAteReferencia, 1)} meses. No DF o que estiver declarado nesse dia não muda o total do fundo, mas é o retrato de atendimento que o VAAR lê e a base dos programas federais pagos por aluno, como a alimentação escolar.</p>
+<table style="margin-top:.16in"><tr><th style="width:1.3in">Quando</th><th style="width:1.9in">O quê</th><th>Como</th></tr>
+${linhaTempo.map((l) => `<tr><td><b>${l[0]}</b></td><td><b>${l[1]}</b></td><td>${l[2]}</td></tr>`).join("")}</table>
+<h2>A série da rede, Censo a Censo</h2>
+<table><tr><th>Censo</th><th class="r">Rede distrital</th><th class="r">EJA</th><th class="r">Educação especial</th><th class="r">Tempo integral</th><th class="r">Em % da rede</th></tr>
+${p.serie.map((x) => `<tr><td><b>${x.ano}</b></td><td class="r mono">${n0(x.rede)}</td><td class="r mono">${n0(x.eja)}</td><td class="r mono">${n0(x.especial)}</td><td class="r mono">${n0(x.integral)}</td><td class="r mono">${pc((x.integral / x.rede) * 100)}</td></tr>`).join("")}</table>
+<h2>O que precisa estar em dia</h2>
+<div class="g2"><div class="card"><h3>Vinculações e prestação de contas</h3><ul style="font-size:8pt">
+${v?.mde != null ? `<li><b>MDE em ${pc(v.mde)}</b> até o ${v.bimestre}º bimestre de ${v.ano}, contra o mínimo anual de 25% (CF, art. 212)${mdeAbaixo ? `: faltam ${brl(25 - v.mde, 1)} pontos a aplicar até dezembro` : ""}. A Lei Orgânica do DF pode fixar percentual maior, e é ele que o tribunal cobra.</li>` : "<li>MDE: mínimo anual de 25% (CF, art. 212) — conferir o acumulado no RREO.</li>"}
+${v?.remuneracao != null ? `<li><b>Remuneração em ${pc(v.remuneracao)}</b> do FUNDEB, contra o mínimo de 70% (art. 26).</li>` : "<li>Remuneração: o mínimo anual é 70% do FUNDEB — conferir o acumulado antes de dezembro.</li>"}
+<li><b>Siconfi e SIOPE até 31 de agosto</b>, todo ano: sem as duas declarações a rede fica inabilitada ao VAAT e com pendência no CAUC.</li></ul></div>
+<div class="card"><h3>Riscos que o plano precisa tratar</h3><ul style="font-size:8pt">
+<li>A rede distrital perdeu matrícula em todos os Censos: de ${n0(primeiro.rede)} em ${primeiro.ano} para ${n0(ultimo.rede)} em ${ultimo.ano}. No DF isso não reduz o fundo; vale separar o que é demografia do que é evasão, porque o atendimento é um dos indicadores do VAAR.</li>
+<li>O VAAR exige as cinco condicionalidades a cada aferição; reprovar em uma zera a parcela do exercício que ela define.</li>
+${p.riscos.filter((x) => !x.startsWith("Remuneração:")).map((x) => `<li>${x}</li>`).join("")}</ul></div></div>
+<div class="ins"><b>Próximo passo:</b> reunião com a Secretaria de Estado de Educação e a contabilidade do GDF para levantar a situação do VAAR da rede distrital, validar as metas de atendimento escola a escola e fechar o calendário até ${ref}. O levantamento completo acompanha este plano.</div>
+<div class="foot"><span>Global Sync · Global Company Consultorias · Confidencial</span><span>2 / 2</span></div></section>`;
+}
+
 export function generatePlanoEvolucaoHtml(p: PlanoEvolucao): string {
-  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Plano de evolução FUNDEB — ${esc(p.municipio)}/${p.uf}</title><style>${CSS}</style><body>${paginaUm(p)}${paginaDois(p)}</body></html>`;
+  const paginas = p.fundoExclusivo ? `${paginaUmDf(p)}${paginaDoisDf(p)}` : `${paginaUm(p)}${paginaDois(p)}`;
+  const html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Plano de evolução FUNDEB — ${esc(p.municipio)}/${p.uf}</title><style>${CSS}</style><body>${paginas}</body></html>`;
   return ehDistritoFederal(p.codigoIbge) ? adaptarAoDistritoFederal(html) : html;
 }

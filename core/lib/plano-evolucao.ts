@@ -100,6 +100,15 @@ export interface PlanoEvolucao {
   escolasEspeciais: string[];
   condicionalidadeIII: { ppi2019: number; ppi2023: number; baixo2019: number; baixo2023: number } | null;
   riscos: string[];
+  /**
+   * O fundo tem um beneficiário só (o DF — `fundoDeBeneficiarioUnico`): matrícula
+   * não vira receita, e o plano troca de assunto. Sem a EJA "fechando a conta",
+   * sem metas em matrículas-equivalentes; as frentes são VAAR, registro e
+   * atendimento, e as vinculações do ano entram como conformidade.
+   */
+  fundoExclusivo: boolean;
+  /** MDE e remuneração declarados no RREO do ano em curso, para o plano do DF. */
+  vinculacoes: { ano: number; bimestre: number; mde: number | null; remuneracao: number | null } | null;
 }
 
 const integral = (x: InepCensoMunicipalRecord) =>
@@ -207,9 +216,20 @@ export function montarPlanoEvolucao(snapshot: RelatorioSnapshot): PlanoEvolucao 
 
   const frentes: FrenteDoPlano[] = [];
   const nova = (f: Omit<FrenteDoPlano, "noProximoCenso">) => frentes.push({ ...f, noProximoCenso: 0 });
-  if (crescimentoAno * 3 >= limiar)
+  const exclusivo = fundoDeBeneficiarioUnico(id.uf);
+  if (exclusivo) {
+    // No DF as frentes são atendimento e registro, sem valor em reais: o ritmo
+    // do Padrão Global não tem receita para fechar, e a EJA que o completa
+    // chegava a 113 mil matrículas — meta sem fundamento.
+    if (semAee >= limiar)
+      nova({ chave: "aee", nome: "AEE registrado", hoje: `${n0(semAee)} alunos de educação especial sem AEE`, meta: "conferir quem tem AEE devido e registrá-lo como turma", conta: "registro no Censo; não muda o total do fundo", equivalentes: 0 });
+    if (ejaPico > ejaHoje && ejaPico - ejaHoje >= limiar)
+      nova({ chave: "eja", nome: "Recompor a EJA", hoje: `${n0(ejaHoje)} matrículas`, meta: `${n0(ejaPico)}, o que a rede já teve em ${anoPico}`, conta: "busca ativa; atendimento, não receita", equivalentes: 0 });
+    nova({ chave: "integral", nome: "Tempo integral", hoje: `${n0(intHoje)} (${pc((intHoje / rede) * 100)} da rede)`, meta: "meta escola a escola, com a secretaria", conta: "jornada declarada como praticada", equivalentes: 0 });
+  }
+  if (!exclusivo && crescimentoAno * 3 >= limiar)
     nova({ chave: "crescimento", nome: "Crescimento da rede", hoje: `+${n0(crescimentoAno)} matrículas por ano de ${primeiro.anoReferencia} a ${atual.anoReferencia}`, meta: `manter o ritmo: +${n0(crescimentoAno * 3)}`, conta: "matrícula regular, peso 1,00 em média", equivalentes: crescimentoAno * 3 });
-  if (aeeLivre >= limiar)
+  if (!exclusivo && aeeLivre >= limiar)
     nova({
       chave: "aee",
       nome: "AEE registrado",
@@ -218,17 +238,17 @@ export function montarPlanoEvolucao(snapshot: RelatorioSnapshot): PlanoEvolucao 
       conta: "segunda matrícula, peso 1,40",
       equivalentes: aeeLivre * 1.4,
     });
-  if (intMeta - intHoje >= limiar)
+  if (!exclusivo && intMeta - intHoje >= limiar)
     nova({ chave: "integral", nome: "Tempo integral", hoje: `${n0(intHoje)} (${pc((intHoje / rede) * 100)} da rede)`, meta: `${n0(intMeta)} — 35% da rede`, conta: "+0,40 sobre a jornada parcial", equivalentes: (intMeta - intHoje) * 0.4 });
   // A creche parcial já é a lacuna de declaração do levantamento: não conta duas vezes.
-  if (creche && num(creche.matriculasAteMediana) >= limiar && lacunas === 0)
+  if (!exclusivo && creche && num(creche.matriculasAteMediana) >= limiar && lacunas === 0)
     nova({ chave: "creche", nome: "Creche em jornada integral", hoje: `${pc(num(creche.indicador) * 100)} da creche`, meta: `${pc(num(creche.mediana) * 100)}, mediana do país`, conta: "+0,30 sobre a parcial", equivalentes: num(creche.matriculasAteMediana) * 0.3 });
   const semEja = frentes.reduce((s, f) => s + f.equivalentes, 0);
-  const ejaEq = Math.max(0, final.equivalentes - semEja);
+  const ejaEq = exclusivo ? 0 : Math.max(0, final.equivalentes - semEja);
   if (ejaEq > 0)
     nova({ chave: "eja", nome: "EJA por busca ativa", hoje: ejaPico > ejaHoje ? `${n0(ejaHoje)} matrículas (pico de ${n0(ejaPico)} em ${anoPico})` : `${n0(ejaHoje)} matrículas`, meta: `${n0(ejaHoje + ejaEq)} matrículas`, conta: "peso 1,00; turmas abertas até a data de referência de cada Censo", equivalentes: ejaEq });
   // Se as frentes da base passam do ritmo, cabem nele: o plano não promete mais que o padrão.
-  if (semEja > final.equivalentes) frentes.forEach((f) => (f.equivalentes *= final.equivalentes / semEja));
+  if (!exclusivo && semEja > final.equivalentes) frentes.forEach((f) => (f.equivalentes *= final.equivalentes / semEja));
 
   const orcamento = ciclos[0].equivalentes;
   const aee = frentes.filter((f) => f.chave === "aee");
@@ -277,6 +297,16 @@ export function montarPlanoEvolucao(snapshot: RelatorioSnapshot): PlanoEvolucao 
     reprovadas.includes("III") && !vaarHabilitado && typeof c3.Prop_adeq_PPI_2019 === "number"
       ? { ppi2019: c3.Prop_adeq_PPI_2019, ppi2023: num(c3.Prop_adeq_PPI_2023), baixo2019: num(c3.Prop_adeq_baixo_2019), baixo2023: num(c3.Prop_adeq_baixo_2023) }
       : null;
+
+  const atualFin = (snapshot.inteligencia as any)?.financeiro?.atual;
+  const rreoDe = (conta: RegExp) => {
+    const v = (atualFin?.indicadores ?? []).find((x: any) => x.unidade === "%" && x.origem === "RREO-Anexo 14" && conta.test(String(x.conta)))?.valor;
+    // Percentual fora de 0–100 é erro de declaração no RREO, não dado.
+    return typeof v === "number" && v >= 0 && v <= 100 ? v : null;
+  };
+  const vinculacoes = atualFin?.bimestre
+    ? { ano: num(atualFin.ano), bimestre: num(atualFin.bimestre), mde: rreoDe(/^MinimoAnualDasReceitasDeImpostos/), remuneracao: rreoDe(/^MinimoAnualDoFUNDEBNaRemuneracao/) }
+    : null;
 
   const pessoal = num(payload?.fiscal?.siconfi?.percentual_despesa_pessoal);
   const rem = b.remuneracao;
@@ -327,6 +357,8 @@ export function montarPlanoEvolucao(snapshot: RelatorioSnapshot): PlanoEvolucao 
     escolasEspeciais,
     condicionalidadeIII,
     riscos,
+    fundoExclusivo: exclusivo,
+    vinculacoes,
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

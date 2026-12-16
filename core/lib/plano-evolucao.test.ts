@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { montarPlanoEvolucao } from "./plano-evolucao";
+import { generatePlanoEvolucaoHtml } from "./plano-evolucao-template";
 import type { RelatorioSnapshot } from "./relatorio-snapshot";
 
 /**
@@ -155,6 +156,36 @@ describe("plano de evolução", () => {
     expect(aee.meta).toContain("428 já contados na declaração");
     // O total não muda: a EJA absorve o que o AEE deixou de contar.
     expect(p.frentes.reduce((s, f) => s + f.equivalentes, 0)).toBeCloseTo(p.ciclos[2].equivalentes, 6);
+  });
+
+  it("no DF matrícula não vira receita: o fundo é todo do GDF", () => {
+    // Até 2026-12-16 o plano do DF prometia R$ 429 mi de matrícula e fechava a
+    // conta com 113 mil matrículas de EJA.
+    const brasilia: Fixture = {
+      ident: { municipioNome: "Brasília", uf: "DF", codigoIBGE: "5300108", exercicio: 2026 },
+      receita: 3_628_288_213.57,
+      parcelas: [],
+      vaat: { proprio: 0, minimo: 10_192.38, complementacao: 0, habilitacao: "Habilitado para o cálculo do VAAT" },
+      pond: { matriculas: 416_666, ponderadaVaat: 0, especial: 21_431, aee: 10_087 },
+      reprovadas: [],
+      contribuicao: [[2025, 3_351_100_000], [2026, 3_628_288_213.57]],
+    };
+    const p = montarPlanoEvolucao(snapshot(brasilia));
+
+    expect(p.fundoExclusivo).toBe(true);
+    for (const c of p.ciclos) {
+      expect(c.matriculas).toBe(0);
+      expect(c.receitaProjetada).toBeCloseTo(p.receita + c.evolucaoDoFundo, 2);
+    }
+    // Sem a EJA que fechava a conta: a meta é o que a rede já teve.
+    const eja = p.frentes.find((f) => f.chave === "eja");
+    if (eja) expect(eja.meta).toMatch(/o que a rede já teve/);
+    expect(p.frentes.every((f) => f.equivalentes === 0)).toBe(true);
+
+    const html = generatePlanoEvolucaoHtml(p);
+    expect(html).toContain("beneficiário só");
+    expect(html).not.toMatch(/vira receita em \d{4}/);
+    expect(html.match(/data-frente=/g)?.length ?? 0).toBe(p.frentes.length);
   });
 
   it("sem calendário do Censo, recusa em vez de datar metas no escuro", () => {

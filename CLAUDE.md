@@ -768,8 +768,10 @@ Quatro coisas para não quebrar:
    `getGanhoApurado` devolve `null` e o template tem capa, sumário e Parte I
    próprios: receita projetada = receita + evolução do fundo + VAAR, com a
    explicação impressa. R$ 4,25 bi em 2028 (+17%), todo ele evolução do fundo.
-   O plano de evolução segue os mesmos números; o texto das frentes dele ainda
-   é o das redes municipais.
+   O plano de evolução segue os mesmos números e tem duas folhas próprias
+   (`paginaUmDf`/`paginaDoisDf`): frentes de VAAR, AEE registrado, EJA de volta
+   ao pico da série, tempo integral e vinculações do ano (MDE e remuneração no
+   RREO), sem a EJA "fechando a conta" e sem valor em reais por matrícula.
 
 ### Plano de evolução
 
