@@ -12,6 +12,7 @@ import { janelaDoCenso } from "@/core/lib/calendario-fundeb";
 import { padraoGlobal } from "@/core/lib/fundeb-padrao-global";
 import { getPonderacaoMunicipal } from "@/core/lib/fundeb-ponderacao";
 import { getValorAlunoAno } from "@/core/lib/fundeb-valor-aluno";
+import { fundoDeBeneficiarioUnico } from "@/core/lib/distrito-federal";
 import type { RelatorioFundeb } from "@/modules/levantamento-fundeb/types";
 import { getFundebReceitasHistoricas } from "@/core/lib/fundeb-fnde";
 import {
@@ -146,6 +147,7 @@ async function mecanismoDoFundo(codigoIBGE: string, uf: string, exercicio: numbe
   const [vaat, ponderacao] = [await getFundebVaatContext(codigoIBGE, exercicio).catch(() => null), getPonderacaoMunicipal(codigoIBGE)];
   return {
     valorPorEquivalente,
+    fundoExclusivo: fundoDeBeneficiarioUnico(uf),
     vaat:
       vaat && vaat.vaatMinimo && vaat.vaatAnterior > 0 && (ponderacao?.ponderadaVaat ?? 0) > 0
         ? {
@@ -252,6 +254,8 @@ function buildCenarioEstruturacao(
   const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const textoMecanismo = !padrao || !mecanismo
     ? "valor aluno/ano da UF não disponível nesta emissão"
+    : mecanismo.fundoExclusivo && padrao.via === "fundo"
+      ? "o fundo do Distrito Federal tem um beneficiário só: matrícula a mais reduz o valor por aluno, não aumenta a receita"
     : padrao.via === "vaat"
       ? `cada matrícula-equivalente a mais vale o VAAT-MIN (R$ ${moeda(mecanismo.vaat?.minimo ?? 0)}): a União completa a rede até ele`
       : padrao.via === "entra"

@@ -758,9 +758,18 @@ Quatro coisas para não quebrar:
    de imprimir "VAAT próprio R$ 0,00 — 100% abaixo do mínimo". O SIOPE do sistema
    é municipal: a página diz que a falta é da base, e **não** acusa o DF de não
    declarar. Infraestrutura escolar só existe para rede municipal e sai da conta.
-4. **A regra comercial vale igual**, e no DF ela pesa: o ano do contrato no ritmo
-   de alta performance dá +R$ 1,09 bi em 2028 (+30%) sobre R$ 3,63 bi, e a EJA
-   que fecha a conta vai de 21 mil para 122 mil matrículas até 2029.
+4. **No DF matrícula não vira receita, e a regra comercial não se aplica.** O
+   fundo do DF tem um beneficiário só — o GDF já recebe o fundo inteiro —, então
+   matrícula a mais só baixa o valor por aluno. Até 2026-12-16 a capa somava a
+   regra das redes municipais e prometia +R$ 1,05 bi em 2028, R$ 429 mi deles de
+   matrícula e lacuna de declaração: número que qualquer pessoa da Secretaria
+   que conheça o fundo desmonta. Hoje `fundoDeBeneficiarioUnico()` zera o fundo
+   em `valorDosEquivalentes` (o VAAT, se um dia houver, ainda responde),
+   `getGanhoApurado` devolve `null` e o template tem capa, sumário e Parte I
+   próprios: receita projetada = receita + evolução do fundo + VAAR, com a
+   explicação impressa. R$ 4,25 bi em 2028 (+17%), todo ele evolução do fundo.
+   O plano de evolução segue os mesmos números; o texto das frentes dele ainda
+   é o das redes municipais.
 
 ### Plano de evolução
 

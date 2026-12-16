@@ -1325,7 +1325,9 @@ function paginaCapa(i: LevantamentoTemplateInput): string {
     </div>
 
     ${
-      global
+      ehDf(i)
+        ? capaDoDistritoFederal(i)
+        : global
         ? `<div class="cover-hero" data-capa-destaque>
       <em>Receita FUNDEB projetada &middot; ${ano1}</em>
       <div class="val">
@@ -1539,9 +1541,12 @@ function achadosDoMunicipio(i: LevantamentoTemplateInput): Achado[] {
     const fracao = num(cal.fracaoDoPrimeiroCiclo);
     achados.push({
       valor: meses(cal.mesesAteReferencia),
-      titulo: `até o Censo ${cal.censoDaMatricula} — a matrícula vira receita em ${cal.receitaDaMatricula}`,
-      texto:
-        cal.fase === "preparacao"
+      titulo: ehDf(i)
+        ? `até o Censo ${cal.censoDaMatricula}, a próxima coleta da rede distrital`
+        : `até o Censo ${cal.censoDaMatricula} — a matrícula vira receita em ${cal.receitaDaMatricula}`,
+      texto: ehDf(i)
+        ? "No DF a coleta não muda o total do fundo, que é todo do GDF; muda o valor por aluno e o retrato de atendimento que o VAAR lê."
+        : cal.fase === "preparacao"
           ? `Ainda há tempo para crescer a rede antes da data de referência (${dataBrDoIso(cal.dataDeReferencia)}).`
           : cal.fase === "reta-final"
             ? "Só cabe o que é rápido: EJA, AEE e jornada integral já praticada."
@@ -1747,7 +1752,9 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
   const conquistado = vaarConquistado(v);
   const emRisco = vaarEmRisco(v);
 
-  const vetorDeTrabalho = !v
+  const vetorDeTrabalho = ehDf(i)
+    ? "Vetores de trabalho: as condicionalidades do VAAR, única parcela que o trabalho na rede move no DF, e a conformidade das vinculações da educação."
+    : !v
     ? "Vetores de trabalho: conferência cadastral do Censo e acompanhamento das vinculações da educação."
     : conquistado
       ? `Vetores de trabalho: o VAAR de ${conquistado.exercicio} está conquistado &mdash; manter as cinco condicionalidades e a evolução dos indicadores, que decidem o rateio &mdash; e a conferência cadastral do Censo.`
@@ -1787,7 +1794,9 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
     <div class="grid-4 mt-2">
       ${kpi(`Receita ${id.exercicio}`, brlCompact(rec.totalReceitas), "base oficial do ano")}
       ${
-        r.projecao.otimista?.base === "global" && r.projecao.otimista.tresAnos.total > r.projecao.totalGanho
+        ehDf(i)
+          ? kpisDoDistritoFederal(i)
+          : r.projecao.otimista?.base === "global" && r.projecao.otimista.tresAnos.total > r.projecao.totalGanho
           ? (() => {
               const o = r.projecao.otimista!;
               const a1 = o.exercicioPrimeiro ?? id.exercicio + 2;
@@ -1810,7 +1819,7 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
           : kpi(`Estimativa ${id.exercicio + 1}`, brlCompact(r.projecao.totalProjetado), "receita com o potencial identificado")
       }`
       }
-      ${kpiGanho}
+      ${ehDf(i) ? "" : kpiGanho}
     </div>
 
     <div class="grid-2 mt-2">
@@ -1839,7 +1848,7 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
 
     <div class="insight mt-2">
       <h3>A alavanca em uma frase</h3>
-      <p style="font-size:8.6pt;line-height:1.42">${pct(share(rec.receitaContribuicaoMunicipal, total), 0)} da receita vem da redistribuição do
+      <p style="font-size:8.6pt;line-height:1.42">${ehDf(i) ? alavancaDoDistritoFederal(i) : `${pct(share(rec.receitaContribuicaoMunicipal, total), 0)} da receita vem da redistribuição do
       fundo estadual, proporcional à matrícula ponderada${
         vaarConquistado(i.payload?.relatorio_dirigido_base?.vaar)
           ? ` &mdash; e a fatia que premia resultado (VAAR), zerada em ${id.exercicio}, já está <span class="strong">habilitada para ${vaarConquistado(i.payload?.relatorio_dirigido_base?.vaar)?.exercicio}</span>`
@@ -1847,7 +1856,7 @@ function paginaSumario(i: LevantamentoTemplateInput, pagina: number): string {
             ? ' &mdash; e a fatia que premia resultado (VAAR) está <span class="strong">zerada</span>'
             : ""
       }.
-      ${alavanca}</p>
+      ${alavanca}`}</p>
     </div>
 
     ${blocoAchados(i)}
@@ -1976,6 +1985,7 @@ function paginaReceita(i: LevantamentoTemplateInput, pagina: number): string {
 }
 
 function paginaProjecao(i: LevantamentoTemplateInput, pagina: number): string {
+  if (ehDf(i)) return paginaProjecaoDoDistritoFederal(i, pagina);
   const r = i.relatorio;
   const id = r.identificacao;
   const municipio = `${id.municipioNome} — ${id.uf}`;
@@ -2639,7 +2649,7 @@ function paginaPonderacao(i: LevantamentoTemplateInput, pagina: number): string 
 
     ${
       oportunidades.length
-        ? `<div class="sec-label" style="margin-top:.16in">Pontos de conferência no Censo &mdash; e o que valem</div>
+        ? `<div class="sec-label" style="margin-top:.16in">Pontos de conferência no Censo${ehDf(i) ? "" : " &mdash; e o que valem"}</div>
            <div class="grid-${oportunidades.length > 1 ? "2" : "1"}">
              ${oportunidades
                .map((o) => {
@@ -2673,14 +2683,18 @@ function paginaPonderacao(i: LevantamentoTemplateInput, pagina: number): string 
     }
 
     <div class="note mt-2">
-      <p style="font-size:7.9pt;line-height:1.4">A receita do FUNDEB é proporcional a
+      <p style="font-size:7.9pt;line-height:1.4">${ehDf(i)
+        ? `No Distrito Federal o fator de ponderação <b>não muda o total do fundo</b>, que é todo do GDF: ele define
+      o valor por aluno de cada segmento, não quanto entra. A declaração correta continua obrigatória, e é a base
+      do indicador de atendimento do VAAR e dos programas federais pagos por aluno.`
+        : `A receita do FUNDEB é proporcional a
       <b>matrícula × fator de ponderação</b>, e o fator vai de 1,00 (anos iniciais urbano, a referência do
       art. 7º, §1º da Lei nº 14.113/2020) a 2,17 (creche integral indígena ou quilombola). Campo acrescenta
       15% e educação indígena ou quilombola acrescenta 40% sobre o fator da etapa. Os fatores desta página
       são os efetivamente aplicados pelo FNDE na planilha do exercício &mdash; que em alguns segmentos
       diverge da resolução da CIF. Jornada, localização e atendimento especializado declarados a menor no
       Censo rebaixam o fator e se repetem a cada exercício, porque a coleta de um ano define o repasse do
-      seguinte.</p>
+      seguinte.`}</p>
     </div>
   </div>
   ${rodape(pagina)}
@@ -2926,8 +2940,9 @@ function paginaFiscal(i: LevantamentoTemplateInput, pagina: number): string {
           <p style="font-size:8.2pt;line-height:1.42;color:#33454f">Acima do limite da LRF, o município perde
           liberdade para expandir folha &mdash; e o art. 26 exige que <b>no mínimo</b> 70% do fundo vá para
           remuneração dos profissionais da educação básica.
-          Aumentar a <span class="strong">receita do fundo</span> (Censo íntegro, VAAR, matrículas de maior
-          ponderação) é o caminho que amplia a capacidade de pagamento da educação sem
+          ${ehDf(i) ? `Aumentar a <span class="strong">receita do fundo</span> &mdash; no DF, pela complementação
+          da União por resultado (VAAR), já que a matrícula não muda o total &mdash; é o caminho` : `Aumentar a <span class="strong">receita do fundo</span> (Censo íntegro, VAAR, matrículas de maior
+          ponderação) é o caminho`} que amplia a capacidade de pagamento da educação sem
           pressionar a RCL: receita nova do FUNDEB financia a folha da rede dentro da própria vinculação.</p>
         </div>
         ${
@@ -3441,7 +3456,7 @@ function paginaCenario(i: LevantamentoTemplateInput, pagina: number): string {
   ${cabecalho(municipio, `Parte V · Cenário ${id.exercicio + 1}`)}
   <div class="page-body">
     <div class="kicker">Parte V &middot; Cenário de estruturação ${id.exercicio + 1}</div>
-    <h2>Onde a rede pode crescer<br>&mdash; e quanto isso vale</h2>
+    <h2>Onde a rede pode crescer<br>&mdash; ${ehDf(i) ? "e o que isso muda no DF" : "e quanto isso vale"}</h2>
 
     <p class="lede">As metas abaixo não são desejo: são o que as redes municipais do país <b>de fato fizeram</b>
     de um Censo para o seguinte, medido por porte. O ritmo padrão é o de uma em cada quatro redes; o acelerado,
@@ -3462,7 +3477,17 @@ function paginaCenario(i: LevantamentoTemplateInput, pagina: number): string {
       repete o ritmo padrão por três coletas seguidas.</p>
     </div>
 
-    <div class="sec-label" style="margin-top:.18in">Receita anual a mais &middot; a valores de ${id.exercicio}</div>
+    ${
+      ehDf(i)
+        ? `<div class="insight mt-2">
+      <p style="font-size:8.2pt;line-height:1.45"><span class="strong">No Distrito Federal estas metas não viram receita do
+      FUNDEB.</span> O fundo do DF tem um beneficiário só: o GDF já recebe o fundo inteiro, e matrícula a mais muda o valor
+      por aluno, não o total. Por isso esta página não traz ganho em reais e a Parte I não tem parcela de matrícula.</p>
+    </div>
+    <p class="micro mt-1">As metas continuam sendo política educacional: ampliam o atendimento &mdash; um dos dois
+    indicadores do rateio do VAAR &mdash; e os programas federais pagos por aluno, como a alimentação escolar. Cada
+    turma nova precisa de diário, frequência e ato de criação para resistir à conferência do Censo.</p>`
+        : `<div class="sec-label" style="margin-top:.18in">Receita anual a mais &middot; a valores de ${id.exercicio}</div>
     <div class="${valorAceleradoTresAnos > 0 ? "grid-4" : "grid-3"}">
       <div class="kpi hero"><em>Ritmo padrão &middot; um ano</em><b>${temCenario && valorPadrao > 0 ? `+${brlCompact(valorPadrao)}` : "—"}</b><span>${
         temCenario && valorPadrao > 0 ? `${int(totalGanho)} matrículas a mais &middot; é a parcela que entra no potencial da Parte I` : "sem ganho de matrícula no ritmo padrão"
@@ -3504,7 +3529,8 @@ function paginaCenario(i: LevantamentoTemplateInput, pagina: number): string {
     <p class="micro mt-1">O valor do ritmo padrão é uma das parcelas do potencial da Parte I, ao lado do VAAR a
     recuperar e das lacunas de declaração. Matrícula só vira receita se resistir à conferência do Censo: cada
     turma nova precisa de diário, frequência e ato de criação &mdash; é isso que sustenta a meta diante do Inep e
-    do tribunal de contas.</p>
+    do tribunal de contas.</p>`
+    }
 
     <div class="sec-label">Frentes de atuação</div>
     <div class="grid-2">
@@ -3570,7 +3596,7 @@ function paginaMetodo(i: LevantamentoTemplateInput, pagina: number): string {
         ? `retificação de ${id.exercicio} ${janela.prazo} · próxima coleta de maio a 31/07`
         : `coleta de maio a 31/07 · retificação ${janela.prazo === "30 dias da publicação" ? "em 30 dias após a publicação preliminar" : janela.prazo}`,
       "Escola a escola: classificação de localização (campo, indígena, quilombola), jornada declarada (integral × parcial), AEE registrado como turma e matrícula em duplicidade com outra rede.",
-      `O fator vai de 1,00 a 2,17 e a coleta de um ano define o repasse do seguinte. A rede municipal tem ${int(rede.escolas)} escolas e fator médio ${(i.payload?.relatorio_dirigido_base?.ponderacao?.fatorMedio ?? 0).toFixed(3).replace(".", ",")}.`,
+      `${ehDf(i) ? "No DF a coleta não muda o total do fundo: define o valor por aluno e o indicador de atendimento do VAAR." : "O fator vai de 1,00 a 2,17 e a coleta de um ano define o repasse do seguinte."} A rede municipal tem ${int(rede.escolas)} escolas e fator médio ${(i.payload?.relatorio_dirigido_base?.ponderacao?.fatorMedio ?? 0).toFixed(3).replace(".", ",")}.`,
     ],
     [
       "Habilitação ao VAAT",
@@ -3634,7 +3660,7 @@ function paginaMetodo(i: LevantamentoTemplateInput, pagina: number): string {
         SICONFI, IBGE e os sistemas MEC/FNDE. Nada aqui foi digitado à mão nem estimado onde a fonte não respondeu:
         onde falta dado, o relatório diz que falta.</p>
         <p style="font-size:8pt;line-height:1.45;color:#33454f;margin-top:.06in">É o mesmo rigor que a conferência
-        cadastral exige. A diferença é que, na conferência, o erro encontrado vira receita no exercício seguinte.</p>
+        cadastral exige. A diferença é que, na conferência, o erro encontrado ${ehDf(i) ? "corrige o retrato da rede que o FNDE e o Inep usam" : "vira receita no exercício seguinte"}.</p>
       </div>
       <div class="card">
         <h3>O que a prefeitura precisa disponibilizar</h3>
@@ -3740,7 +3766,11 @@ function paginaDecisao(i: LevantamentoTemplateInput, pagina: number): string {
   }
   const janela = janelaRetificacao(i);
   custos.push(
-    janela.encerrada
+    ehDf(i)
+      ? `A coleta do Censo de ${id.exercicio} ${janela.encerrada ? `<b>já fechou</b> &mdash; retificação ${janela.prazo}` : "está aberta"}. No DF
+    ela não muda o total do fundo, mas o que ficou declarado errado <b>não volta</b> (art. 8º, §7º) e é o retrato
+    de atendimento que o VAAR lê. A próxima porta é a coleta de ${id.exercicio + 1}.`
+      : janela.encerrada
       ? `A coleta do Censo de ${id.exercicio} <b>já fechou</b> &mdash; retificação ${janela.prazo} &mdash; e é ela que
     define o repasse de ${id.exercicio + 1}. O que ficou declarado a menor <b>não volta</b>: o art. 8º, §7º veda a
     alteração dos dados depois de publicada a coleta. A próxima porta é a coleta de ${id.exercicio + 1}, que define
@@ -3777,7 +3807,7 @@ function paginaDecisao(i: LevantamentoTemplateInput, pagina: number): string {
                 const c = calendarioDoCenso(i)!;
                 return `<p style="font-size:8.2pt;line-height:1.4;color:#33454f;margin-top:.03in"><b>${esc(c.titulo ?? "")}.</b>
         Data de referência do Censo ${c.censoDaMatricula}: <b>${dataBrDoIso(c.dataDeReferencia)}</b> &mdash; faltam
-        ${meses(c.mesesAteReferencia)}, e a matrícula desse Censo vira receita em ${c.receitaDaMatricula}.</p>
+        ${meses(c.mesesAteReferencia)}${ehDf(i) ? "." : `, e a matrícula desse Censo vira receita em ${c.receitaDaMatricula}.`}</p>
         <ul style="font-size:7.9pt;line-height:1.4;color:#33454f;margin:.05in 0 0;padding-left:.16in">${(c.acoes ?? [])
           .map((a) => `<li style="margin-bottom:.03in">${esc(a)}</li>`)
           .join("")}</ul>
@@ -3938,6 +3968,129 @@ function ehDf(i: LevantamentoTemplateInput): boolean {
 }
 
 const GESTOR_DF = "Governo do Distrito Federal &middot; Secretaria de Estado de Educação";
+
+/*
+ * O fundo do DF tem um beneficiário só (`fundoDeBeneficiarioUnico`): o GDF
+ * recebe o fundo inteiro, e matrícula a mais muda o valor por aluno, não a
+ * receita. Por isso o DF não usa a manchete das redes municipais — receita +
+ * evolução do fundo + ganho de matrícula no Padrão Global. Até 2026-12-16 usava,
+ * e a capa prometia +R$ 1,05 bi em 2028, R$ 429 mi deles "do trabalho". A
+ * receita projetada aqui é a de hoje mais a evolução da arrecadação e o que a
+ * União complementar (o VAAR, quando houver parcela): nada que dependa de a
+ * rede declarar mais.
+ */
+function anoDoProximoCicloDf(i: LevantamentoTemplateInput): number {
+  return i.relatorio.projecao.exercicioDoGanho ?? i.relatorio.identificacao.exercicio + 2;
+}
+
+function receitaProjetadaDf(i: LevantamentoTemplateInput, ano: number): number {
+  return receitaProjetada(i, ano, i.relatorio.projecao.totalGanho);
+}
+
+function taxaDoFundoDf(i: LevantamentoTemplateInput): string {
+  const e = evolucaoDoMunicipio(i);
+  if (!e) return "sem série suficiente para a média";
+  return `+${pct(e.taxa * 100)} ao ano, ${e.ate - e.de === 1 ? `de ${e.de} para ${e.ate}` : `média de ${e.de} a ${e.ate}`}`;
+}
+
+function capaDoDistritoFederal(i: LevantamentoTemplateInput): string {
+  const r = i.relatorio;
+  const ex = r.identificacao.exercicio;
+  const ano = anoDoProximoCicloDf(i);
+  const projetada = receitaProjetadaDf(i, ano);
+  return `<div class="cover-hero" data-capa-destaque>
+      <em>Receita FUNDEB projetada &middot; ${ano}</em>
+      <div class="val">
+        <b>${brlCompact(projetada)}</b>
+        <i>+${pct(share(projetada - r.receitas.totalReceitas, r.receitas.totalReceitas))} sobre ${ex}</i>
+      </div>
+      <p>Projeção pelo crescimento da arrecadação que alimenta o fundo (${taxaDoFundoDf(i)}). No Distrito Federal o fundo
+      tem um beneficiário só, e a matrícula não muda a receita: o que depende de trabalho é a complementação da União
+      por resultado, o VAAR (Parte I).</p>
+    </div>
+
+    <div class="cover-kpis">
+      <div class="ckpi"><em>Receita FUNDEB ${ex}</em><b>${brlCompact(r.receitas.totalReceitas)}</b><span>base oficial do exercício</span></div>
+      <div class="ckpi"><em>VAAR ${ex}</em><b>${brlCompact(r.receitas.complementacaoVAAR)}</b><span>complementação da União por resultado</span></div>
+    </div>`;
+}
+
+function kpisDoDistritoFederal(i: LevantamentoTemplateInput): string {
+  const r = i.relatorio;
+  const ex = r.identificacao.exercicio;
+  const ano = anoDoProximoCicloDf(i);
+  const projetada = receitaProjetadaDf(i, ano);
+  return `${kpi(`Receita projetada ${ano}`, brlCompact(projetada), `+${pct(share(projetada - r.receitas.totalReceitas, r.receitas.totalReceitas))} &middot; evolução do fundo`, "up")}
+      ${kpi("Matrícula a mais", "R$&nbsp;0", "fundo de beneficiário único")}
+      ${kpi(`VAAR ${ex}`, brlCompact(r.receitas.complementacaoVAAR), "complementação por resultado")}`;
+}
+
+function alavancaDoDistritoFederal(i: LevantamentoTemplateInput): string {
+  const r = i.relatorio;
+  const ex = r.identificacao.exercicio;
+  return `${pct(share(r.receitas.receitaContribuicaoMunicipal, r.receitas.totalReceitas), 0)} da receita vem do fundo do
+      Distrito Federal, que <b>tem um beneficiário só</b>: o GDF recebe o fundo inteiro, e a matrícula declarada muda o
+      valor por aluno, não o total. A receita cresce com a arrecadação (${taxaDoFundoDf(i)}). O que depende de trabalho é a
+      complementação da União por resultado &mdash; o <b>VAAR</b>, ${r.receitas.complementacaoVAAR > 0 ? `de R$ ${brl(r.receitas.complementacaoVAAR)} em ${ex}` : `zerado em ${ex}`} &mdash; e a
+      conformidade das vinculações da educação, que protege a receita que já existe.`;
+}
+
+function paginaProjecaoDoDistritoFederal(i: LevantamentoTemplateInput, pagina: number): string {
+  const r = i.relatorio;
+  const id = r.identificacao;
+  const municipio = `${id.municipioNome} — ${id.uf}`;
+  const ex = id.exercicio;
+  const ano = anoDoProximoCicloDf(i);
+  const e = evolucaoDoMunicipio(i);
+  const anos = [ex + 1, ano, ano + 2].filter((a, k, l) => l.indexOf(a) === k);
+  const vaar = r.projecao.vaarGanho;
+  const linhas = anos
+    .map((a) => {
+      const fundo = evolucaoEm(e, a - ex);
+      return `<tr><td>${a}</td><td class="r">${brl(r.receitas.totalReceitas)}</td><td class="r">+${brl(fundo)}</td><td class="r">${vaar > 0 ? `+${brl(vaar)}` : "&mdash;"}</td><td class="r"><b>${brl(r.receitas.totalReceitas + fundo + vaar)}</b></td></tr>`;
+    })
+    .join("");
+  const frentes: Array<[string, string]> = [
+    ["VAAR &mdash; complementação por resultado", `Redes distritais e estaduais também recebem VAAR, cumpridas as cinco condicionalidades e com evolução em atendimento e aprendizagem. Em ${ex} o DF recebeu R$ ${brl(r.receitas.complementacaoVAAR)}. É a parcela da receita que o trabalho na rede move &mdash; ver a página seguinte.`],
+    ["VAAT &mdash; complementação até o mínimo", "A União completa só as redes cujo valor por aluno fica abaixo do mínimo nacional. O DF está acima dele; a parcela só existiria se o valor por aluno caísse abaixo do piso."],
+    ["Vinculações da educação", "A aplicação mínima em MDE e as subvinculações do FUNDEB não aumentam a receita, mas o descumprimento a expõe: é conformidade que protege o que já entra (Parte IV)."],
+    ["Declaração ao Censo", "Continua obrigatória e continua importando: define o valor por aluno, o indicador de atendimento do VAAR e os programas federais pagos por aluno, como o PNAE. Só não muda o total do fundo."],
+  ];
+  return `<section class="page content-page">
+  ${cabecalho(municipio, `Parte I · Projeção ${ano}`)}
+  <div class="page-body">
+    <div class="kicker">Parte I &middot; Estimativa para o próximo ciclo</div>
+
+    <div class="grid-3">
+      ${kpi(`Receita ${ex}`, brlCompact(r.receitas.totalReceitas), "base oficial do exercício")}
+      <div class="kpi hero"><em>Receita projetada &middot; ${ano}</em><b>${brlCompact(receitaProjetadaDf(i, ano))}</b><span>evolução do fundo${vaar > 0 ? " e VAAR" : ""}</span></div>
+      ${kpi("Ritmo do fundo", e ? `+${pct(e.taxa * 100)}` : "&mdash;", e ? `ao ano, sobre a redistribuição (${e.de}&ndash;${e.ate})` : "sem série suficiente")}
+    </div>
+
+    <div class="note mt-2">
+      <p style="font-size:8.2pt;line-height:1.45"><b>Por que a projeção do Distrito Federal não tem parcela de matrícula.</b>
+      O fundo do FUNDEB do Distrito Federal tem um beneficiário só: o GDF já recebe o fundo inteiro. Matrícula a mais muda
+      o valor por aluno, não a receita &mdash; ao contrário de um estado, onde a rede que declara mais leva uma fatia maior
+      do fundo dividido com as outras. Por isso este relatório não projeta ganho por crescimento de rede nem por lacuna de
+      declaração, que nas redes municipais são as maiores parcelas.</p>
+    </div>
+
+    <div class="sec-label" style="margin-top:.18in">Receita projetada por exercício</div>
+    <table class="tb mt-1">
+      <tr><th>Exercício</th><th class="r">Receita ${ex}</th><th class="r">Evolução do fundo</th><th class="r">VAAR</th><th class="r">Receita projetada</th></tr>
+      ${linhas}
+    </table>
+    <p class="micro" style="margin-top:.05in">Evolução do fundo: ${taxaDoFundoDf(i)}, sobre a redistribuição de ${e?.ate ?? ex}. Valores
+    nominais. É o crescimento da arrecadação que alimenta o fundo, e acontece sem ação da rede.</p>
+
+    <div class="sec-label" style="margin-top:.18in">O que mexe na receita do Distrito Federal</div>
+    <div class="grid-2">
+      ${frentes.map(([t, d]) => `<div class="card"><h3 style="font-size:9pt">${t}</h3><p style="font-size:8pt;line-height:1.42;color:#33454f">${d}</p></div>`).join("")}
+    </div>
+  </div>
+  ${rodape(pagina)}
+</section>`;
+}
 
 export function generateLevantamentoHtml(input: LevantamentoTemplateInput): string {
   const id = input.relatorio.identificacao;

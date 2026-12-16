@@ -4,6 +4,7 @@ import { vaatInabilitado } from "@/core/lib/fundeb-fnde";
 import { padraoGlobal } from "@/core/lib/fundeb-padrao-global";
 import { distanciaAoPiso } from "@/core/lib/fundeb-prospeccao-vaat";
 import { getValorAlunoAno } from "@/core/lib/fundeb-valor-aluno";
+import { fundoDeBeneficiarioUnico } from "@/core/lib/distrito-federal";
 import { getInepCensoMunicipalHistory, type InepCensoMunicipalRecord } from "@/core/lib/inep-censo";
 import type { JanelaDoCenso } from "@/core/lib/calendario-fundeb";
 import type { RelatorioSnapshot } from "@/core/lib/relatorio-snapshot";
@@ -138,6 +139,7 @@ export function montarPlanoEvolucao(snapshot: RelatorioSnapshot): PlanoEvolucao 
   const proprio = num(t.proprio);
   const mecanismo: MecanismoDoFundo = {
     valorPorEquivalente: v,
+    fundoExclusivo: fundoDeBeneficiarioUnico(id.uf),
     vaat: minimo && proprio && pond.ponderadaVaat ? { proprio, minimo, equivalentes: pond.ponderadaVaat, habilitado } : null,
   };
   const naFaixa = num(t.complementacao) > 0 && habilitado;

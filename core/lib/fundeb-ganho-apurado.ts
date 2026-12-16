@@ -37,6 +37,7 @@
 import { getPonderacaoMunicipal } from "@/core/lib/fundeb-ponderacao";
 import { getSituacaoVaar } from "@/core/lib/fundeb-vaar";
 import { getValorAlunoAno } from "@/core/lib/fundeb-valor-aluno";
+import { fundoDeBeneficiarioUnico } from "@/core/lib/distrito-federal";
 
 /**
  * `apurado` sai do dado declarado pelo próprio município, cruzado com fator e
@@ -93,6 +94,10 @@ export function getGanhoApurado(
     vaatMinimoNaFaixa?: number | null;
   },
 ): GanhoApurado | null {
+  // No DF a declaração não move a receita: o fundo é dele inteiro (ver
+  // `fundoDeBeneficiarioUnico`). Lacuna de declaração ali é qualidade de dado,
+  // não dinheiro — e o bloco em reais sai do relatório.
+  if (fundoDeBeneficiarioUnico(uf)) return null;
   const ponderacao = getPonderacaoMunicipal(codigoIBGE);
   const valores = getValorAlunoAno(uf);
 

@@ -25,3 +25,23 @@ export function idEnteSiconfi(codigoIbge: string): string {
 export function codigoFndeParaIbge(codigo: string): string {
   return codigo === CODIGO_ENTE_DF ? CODIGO_IBGE_DF : codigo;
 }
+
+/**
+ * O fundo do DF tem um beneficiário só, e isso muda o que a matrícula vale.
+ *
+ * Em cada estado o FUNDEB é um fundo dividido entre o governo estadual e os
+ * municípios pela matrícula ponderada: quem declara mais leva uma fatia maior
+ * do mesmo bolo. No DF não há com quem dividir — o Governo do Distrito Federal
+ * já recebe o fundo inteiro (R$ 3,63 bi em 2026, 100% em redistribuição).
+ * Matrícula a mais só baixa o valor por aluno; a receita fica onde está.
+ *
+ * Até 2026-12-16 o levantamento do DF ignorava isso e projetava +R$ 429 mi de
+ * "ganho do trabalho" sobre matrícula e declaração — número que qualquer
+ * pessoa da Secretaria de Educação do DF que conheça o fundo desmonta na hora.
+ * O que mexe na receita do DF é complementação da União (VAAR, e o VAAT só se
+ * o valor por aluno cair abaixo do mínimo) e o crescimento da própria
+ * arrecadação.
+ */
+export function fundoDeBeneficiarioUnico(uf: string | null | undefined): boolean {
+  return String(uf ?? "").trim().toUpperCase() === "DF";
+}

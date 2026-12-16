@@ -221,6 +221,17 @@ describe("valor de uma matrícula-equivalente a mais", () => {
     expect(v.valor).toBeCloseTo(596_279, 2);
   });
 
+  it("não vale nada no fundo de beneficiário único (DF), salvo o VAAT", () => {
+    // O GDF já recebe o fundo inteiro: matrícula a mais só baixa o valor por aluno.
+    const df = valorDosEquivalentes(10_000, { valorPorEquivalente: 6_664.5, fundoExclusivo: true });
+    expect(df.valor).toBe(0);
+    expect(df.via).toBe("fundo");
+    // Se um dia a rede estivesse abaixo do mínimo, a complementação da União ainda responderia.
+    const abaixo = valorDosEquivalentes(100, { valorPorEquivalente: 6_664.5, fundoExclusivo: true, vaat: { proprio: 9_000, minimo: 10_192.38, equivalentes: 50_000, habilitado: true } });
+    expect(abaixo.via).toBe("vaat");
+    expect(abaixo.valor).toBeCloseTo(100 * 10_192.38, 0);
+  });
+
   it("devolve zero para cenário sem matrícula a mais", () => {
     expect(valorDosEquivalentes(0, { valorPorEquivalente: 5_962.79 }).valor).toBe(0);
   });

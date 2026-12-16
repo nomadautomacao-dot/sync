@@ -110,6 +110,17 @@ describe("template do Levantamento FUNDEB — Distrito Federal", () => {
     expect(t).toContain("Governo do Distrito Federal");
   });
 
+  it("não promete receita por matrícula: o fundo do DF é todo do GDF", () => {
+    // Até 2026-12-16 a capa do DF somava +R$ 429 mi de matrícula e declaração
+    // ao Censo, num fundo que não se divide com ninguém.
+    const t = texto(doDf());
+    expect(t).toContain("tem um beneficiário só");
+    expect(t).not.toMatch(/vira receita em \d{4}/);
+    expect(t).not.toContain("e quanto isso vale");
+    expect(t).not.toContain("proporcional a matrícula × fator");
+    expect(t).not.toContain("Padrão Global ·");
+  });
+
   it("município comum continua com o texto de município", () => {
     expect(texto(gerar())).toContain("rede municipal");
   });

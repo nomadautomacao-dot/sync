@@ -233,6 +233,12 @@ export function equivalentesDoCenario(m: MetasCenario, horizonte: Horizonte): nu
 export interface MecanismoDoFundo {
   /** Valor de uma matrícula-equivalente no fundo da UF (segmento de fator 1,00). */
   valorPorEquivalente: number;
+  /**
+   * O fundo tem um beneficiário só (o DF — ver `fundoDeBeneficiarioUnico`):
+   * matrícula a mais não tira fatia de ninguém, então o fundo não paga nada por
+   * ela. Só a complementação VAAT, se houver, ainda responde.
+   */
+  fundoExclusivo?: boolean;
   /** Situação da rede no VAAT. Ausente → trata só o fundo estadual. */
   vaat?: {
     /** VAAT próprio, por matrícula ponderada, antes da complementação. */
@@ -274,10 +280,11 @@ export interface ValorDoCenario {
  */
 export function valorDosEquivalentes(deltaEquivalentes: number, m: MecanismoDoFundo): ValorDoCenario {
   const delta = Math.max(0, deltaEquivalentes);
-  const doFundo = delta * m.valorPorEquivalente;
+  const porEquivalenteNoFundo = m.fundoExclusivo ? 0 : m.valorPorEquivalente;
+  const doFundo = delta * porEquivalenteNoFundo;
   const v = m.vaat;
   if (!v || !v.habilitado || !(v.equivalentes > 0) || !(v.minimo > 0) || !(v.proprio > 0) || delta === 0) {
-    return { valor: Math.round(doFundo * 100) / 100, porEquivalente: m.valorPorEquivalente, via: "fundo" };
+    return { valor: Math.round(doFundo * 100) / 100, porEquivalente: porEquivalenteNoFundo, via: "fundo" };
   }
   const recursos = v.proprio * v.equivalentes;
   const antes = Math.max(0, v.minimo * v.equivalentes - recursos);
